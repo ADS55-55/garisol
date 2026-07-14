@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Policies;
+
+use App\Models\Dispatch;
+use App\Models\User;
+
+class DispatchPolicy
+{
+    public function viewAny(User $user): bool
+    {
+        return $user->can('dispatch.view');
+    }
+
+    public function view(User $user, Dispatch $dispatch): bool
+    {
+        if (! $user->can('dispatch.view')) {
+            return false;
+        }
+
+        if ($user->can('dispatch.create')) {
+            return true;
+        }
+
+        $dispatch->loadMissing('salesOrder');
+        $ownerId = $dispatch->salesOrder?->owner_id;
+
+        return $ownerId !== null && (int) $ownerId === (int) $user->id;
+    }
+
+    public function create(User $user): bool
+    {
+        return $user->can('dispatch.create');
+    }
+
+    public function update(User $user, Dispatch $dispatch): bool
+    {
+        return $user->can('dispatch.edit');
+    }
+}

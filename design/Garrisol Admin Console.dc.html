@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+<style>
+:root{
+  --bg:#090C0A; --surface:#111614; --raised:#171E1A; --sunken:#0C100E;
+  --border:#1F2823; --border-strong:#2C3831;
+  --g950:#071A11; --g800:#0F3D26; --g600:#17603A; --g500:#1F7A4C; --g400:#2E9E63; --g300:#4ADE80;
+  --glow:rgba(31,122,76,0.20); --gold:#C9A227; --gold-dim:rgba(201,162,39,0.12);
+  --tp:#ECF1EE; --ts:#8FA098; --tt:#566159;
+  --danger:#DC5A5A; --warn:#D9922B; --info:#4A90D9;
+  --danger-dim:rgba(220,90,90,0.13); --warn-dim:rgba(217,146,43,0.13); --g-dim:rgba(31,122,76,0.14);
+  --noise:0.035;
+}
+[data-theme="light"]{
+  --bg:#FAFBFA; --surface:#FFFFFF; --raised:#FFFFFF; --sunken:#F1F4F2;
+  --border:#E4E9E6; --border-strong:#CFD8D2;
+  --tp:#101613; --ts:#54615A; --tt:#8A968F;
+  --glow:rgba(31,122,76,0.10);
+  --danger-dim:rgba(220,90,90,0.09); --warn-dim:rgba(217,146,43,0.10); --g-dim:rgba(31,122,76,0.08);
+  --noise:0.02;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--tp);font-family:'Inter',system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;letter-spacing:-0.011em}
+::selection{background:var(--gold-dim);color:var(--tp)}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:6px}
+::-webkit-scrollbar-track{background:transparent}
+a{color:var(--g400);text-decoration:none} a:hover{color:var(--g300)}
+input,button,select{font-family:inherit;font-variant-numeric:tabular-nums}
+@keyframes gr-fadeup{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes gr-pulse{0%,100%{opacity:0.35}50%{opacity:1}}
+@keyframes gr-modalin{from{opacity:0;transform:scale(0.98)}to{opacity:1;transform:none}}
+@keyframes gr-spin{to{transform:rotate(360deg)}}
+@keyframes gr-shimmer{0%{background-position:-400px 0}100%{background-position:400px 0}}
+.gr-skel{background:linear-gradient(90deg,var(--surface) 25%,var(--raised) 50%,var(--surface) 75%);background-size:800px 100%;animation:gr-shimmer 1.4s infinite linear}
+button{transition:background .15s ease,border-color .15s ease,color .15s ease}
+button:focus-visible,input:focus-visible,tr:focus-visible{outline:2px solid var(--g500);outline-offset:2px}
+tbody tr{transition:background .12s ease}
+</style>
+</helmet>
+<div data-theme="{{ theme }}" style="min-height:100vh;background:var(--bg);color:var(--tp);position:relative">
+
+  <div style="position:fixed;inset:0;pointer-events:none;z-index:9998;opacity:var(--noise);mix-blend-mode:overlay;background-image:url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%22160%22><filter id=%22n%22><feTurbulence type=%22fractalNoise%22 baseFrequency=%220.8%22 numOctaves=%222%22 stitchTiles=%22stitch%22/></filter><rect width=%22100%25%22 height=%22100%25%22 filter=%22url(%23n)%22/></svg>')"></div>
+
+  <div style="display:flex;min-height:100vh">
+
+    <!-- ============ SIDEBAR ============ -->
+    <aside style="width:248px;flex:none;border-right:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column;position:sticky;top:0;height:100vh">
+      <div style="height:56px;flex:none;display:flex;align-items:center;gap:10px;padding:0 20px;border-bottom:1px solid var(--border)">
+        <div style="width:22px;height:22px;position:relative;display:flex;align-items:center;justify-content:center">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 2L21 7V17L12 22L3 17V7L12 2Z" stroke="var(--g400)" stroke-width="1.6" fill="var(--g-dim)"/><path d="M12 7L16.5 9.5V14.5L12 17L7.5 14.5V9.5L12 7Z" fill="var(--g500)"/></svg>
+        </div>
+        <span style="font-size:15px;font-weight:700;letter-spacing:0.02em">GARRISOL</span>
+      </div>
+
+      <!-- workspace switcher -->
+      <div style="padding:14px 12px 4px;display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        <sc-for list="{{ workspaces }}" as="ws" hint-placeholder-count="4">
+          <button onClick="{{ ws.onClick }}" title="{{ ws.label }}" style="{{ ws.style }}">
+            <i data-lucide="{{ ws.icon }}" style="width:14px;height:14px"></i>
+            <span style="font-size:11px;font-weight:600;letter-spacing:0.04em">{{ ws.short }}</span>
+          </button>
+        </sc-for>
+      </div>
+
+      <!-- nav -->
+      <nav style="flex:1;overflow-y:auto;padding:10px 12px 20px">
+        <div style="font-size:11px;font-weight:600;letter-spacing:0.09em;color:var(--tt);text-transform:uppercase;padding:8px 8px 6px">Workspace · {{ workspaceLabel }}</div>
+        <sc-for list="{{ navGroups }}" as="grp" hint-placeholder-count="1">
+          <div style="margin-bottom:2px">
+            <sc-if value="{{ grp.label }}" hint-placeholder-val="">
+              <div style="font-size:10px;font-weight:600;letter-spacing:0.1em;color:var(--tt);text-transform:uppercase;padding:14px 8px 6px;display:flex;align-items:center;gap:8px"><span>{{ grp.label }}</span><span style="flex:1;height:1px;background:var(--border)"></span></div>
+            </sc-if>
+            <sc-for list="{{ grp.items }}" as="it" hint-placeholder-count="4">
+              <button onClick="{{ it.onClick }}" style="{{ it.style }}">
+                <span style="{{ it.barStyle }}"></span>
+                <i data-lucide="{{ it.icon }}" style="width:16px;height:16px;flex:none"></i>
+                <span style="flex:1;text-align:left;font-size:13px;font-weight:{{ it.weight }}">{{ it.label }}</span>
+                <sc-if value="{{ it.badge }}" hint-placeholder-val="">
+                  <span style="{{ it.badgeStyle }}">{{ it.badge }}</span>
+                </sc-if>
+              </button>
+            </sc-for>
+          </div>
+        </sc-for>
+      </nav>
+
+      <div style="flex:none;border-top:1px solid var(--border);padding:12px;display:flex;align-items:center;gap:10px">
+        <span style="width:32px;height:32px;border-radius:50%;background:var(--g-dim);color:var(--g300);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex:none">MS</span>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Murugan S</div>
+          <div style="font-size:11px;color:var(--tt)">CEO · Admin</div>
+        </div>
+        <i data-lucide="chevrons-up-down" style="width:15px;height:15px;color:var(--tt)"></i>
+      </div>
+    </aside>
+
+    <!-- ============ MAIN ============ -->
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+
+      <!-- topbar -->
+      <header style="height:56px;flex:none;border-bottom:1px solid var(--border);background:color-mix(in srgb, var(--bg) 82%, transparent);backdrop-filter:blur(8px);position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;padding:0 32px">
+        <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ts)">
+          <span style="color:var(--ts)">{{ workspaceLabel }}</span>
+          <i data-lucide="chevron-right" style="width:14px;height:14px;color:var(--tt)"></i>
+          <span style="color:var(--tp);font-weight:600">{{ screenTitle }}</span>
+        </div>
+        <div style="flex:1"></div>
+        <button onClick="{{ openPalette }}" style="display:flex;align-items:center;gap:10px;height:34px;padding:0 12px;background:var(--sunken);border:1px solid var(--border);border-radius:8px;color:var(--ts);cursor:pointer;min-width:240px">
+          <i data-lucide="search" style="width:15px;height:15px"></i>
+          <span style="font-size:13px;flex:1;text-align:left">Search anything…</span>
+          <span style="font-size:11px;border:1px solid var(--border-strong);border-radius:4px;padding:1px 6px;color:var(--tt);font-family:'Geist Mono',monospace">⌘K</span>
+        </button>
+        <button style="display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;background:transparent;border:1px solid var(--border);border-radius:8px;color:var(--ts);cursor:pointer">
+          <i data-lucide="calendar" style="width:15px;height:15px"></i>
+          <span style="font-size:12px">Jul 2026</span>
+        </button>
+        <button style="width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:transparent;border:1px solid var(--border);border-radius:8px;color:var(--ts);cursor:pointer;position:relative">
+          <i data-lucide="bell" style="width:16px;height:16px"></i>
+          <span style="position:absolute;top:7px;right:8px;width:6px;height:6px;border-radius:50%;background:var(--danger)"></span>
+        </button>
+        <button onClick="{{ toggleTheme }}" style="width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:transparent;border:1px solid var(--border);border-radius:8px;color:var(--ts);cursor:pointer">
+          <i data-lucide="{{ themeIcon }}" style="width:16px;height:16px"></i>
+        </button>
+        <span style="width:32px;height:32px;border-radius:50%;background:var(--g-dim);color:var(--g300);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600">MS</span>
+      </header>
+
+      <!-- content -->
+      <main style="flex:1;overflow-y:auto">
+
+        <!-- ===== PIPELINE ===== -->
+        <sc-if value="{{ isPipeline }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:28px 32px 40px;animation:gr-fadeup 0.3s ease-out">
+            <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:22px">
+              <div>
+                <h1 style="margin:0;font-size:24px;font-weight:700;letter-spacing:-0.02em">Pipeline</h1>
+                <p style="margin:6px 0 0;font-size:13px;color:var(--ts)">Every live opportunity — from first handshake to money in the bank.</p>
+              </div>
+              <div style="display:flex;gap:8px">
+                <button style="display:flex;align-items:center;gap:7px;height:34px;padding:0 12px;background:transparent;border:1px solid var(--border);border-radius:8px;color:var(--ts);font-size:13px;cursor:pointer"><i data-lucide="sliders-horizontal" style="width:14px;height:14px"></i>Filters</button>
+                <button style="display:flex;align-items:center;gap:7px;height:34px;padding:0 14px;background:var(--g500);border:1px solid var(--g400);border-radius:8px;color:#fff;font-size:13px;font-weight:600;cursor:pointer"><i data-lucide="plus" style="width:15px;height:15px"></i>New Deal</button>
+              </div>
+            </div>
+
+            <!-- funnel -->
+            <div style="border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:20px 22px 18px;margin-bottom:20px">
+              <div style="font-size:11px;font-weight:600;letter-spacing:0.09em;color:var(--tt);text-transform:uppercase;margin-bottom:18px">Value Funnel · where deals die</div>
+              <div style="display:flex;align-items:flex-end;gap:2px">
+                <sc-for list="{{ funnel }}" as="f" hint-placeholder-count="7">
+                  <div style="flex:1;display:flex;flex-direction:column;align-items:stretch;position:relative">
+                    <div style="font-size:13px;font-weight:600;color:{{ f.color }};margin-bottom:8px;text-align:center">{{ f.valueStr }}</div>
+                    <div style="height:104px;display:flex;align-items:flex-end;padding:0 6px;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--sunken) 50%,transparent));border-radius:4px 4px 0 0">
+                      <div style="width:100%;height:{{ f.barH }}px;background:{{ f.barBg }};border-radius:3px 3px 0 0"></div>
+                    </div>
+                    <div style="border-top:1px solid var(--border);margin-top:0;padding-top:9px;font-size:10px;color:var(--tt);text-transform:uppercase;letter-spacing:0.05em;text-align:center;line-height:1.3;min-height:26px">{{ f.stage }}</div>
+                    <sc-if value="{{ f.conv }}" hint-placeholder-val="">
+                      <div style="position:absolute;left:-13px;bottom:36px;font-size:9px;font-weight:600;color:var(--ts);background:var(--raised);border:1px solid var(--border-strong);border-radius:20px;padding:2px 6px;z-index:2;white-space:nowrap">{{ f.conv }}</div>
+                    </sc-if>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+
+            <!-- kanban -->
+            <div style="display:flex;gap:14px;overflow-x:auto;padding-bottom:12px">
+              <sc-for list="{{ columns }}" as="col" hint-placeholder-count="7">
+                <div onDragOver="{{ col.onDragOver }}" onDrop="{{ col.onDrop }}" style="width:264px;flex:none;display:flex;flex-direction:column">
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px 12px">
+                    <div style="display:flex;align-items:center;gap:8px">
+                      <span style="width:7px;height:7px;border-radius:50%;background:{{ col.dot }}"></span>
+                      <span style="font-size:12px;font-weight:600;color:{{ col.headColor }};letter-spacing:0.01em">{{ col.stage }}</span>
+                      <span style="font-size:11px;color:var(--tt);background:var(--sunken);border-radius:20px;padding:1px 7px">{{ col.count }}</span>
+                    </div>
+                    <span style="font-size:12px;font-weight:600;color:{{ col.valColor }}">{{ col.totalStr }}</span>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:10px;min-height:60px;padding:2px;border-radius:10px;background:{{ col.laneBg }}">
+                    <sc-for list="{{ col.cards }}" as="c" hint-placeholder-count="2">
+                      <div draggable="true" onDragStart="{{ c.onDragStart }}" onClick="{{ c.onClick }}" style="{{ c.style }}" style-hover="border-color:var(--border-strong);background:var(--raised)">
+                        <span style="{{ c.pulseStyle }}"></span>
+                        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
+                          <span style="font-size:13px;font-weight:600;line-height:1.3">{{ c.cust }}</span>
+                          <span style="{{ c.daysStyle }}">{{ c.days }}d</span>
+                        </div>
+                        <div style="font-size:18px;font-weight:700;letter-spacing:-0.02em;margin:8px 0 10px;color:{{ c.valColor }}">{{ c.valueStr }}</div>
+                        <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px">
+                          <sc-for list="{{ c.products }}" as="p" hint-placeholder-count="2">
+                            <span style="font-size:10px;color:var(--ts);background:var(--sunken);border:1px solid var(--border);border-radius:5px;padding:2px 7px;white-space:nowrap">{{ p }}</span>
+                          </sc-for>
+                        </div>
+                        <div style="display:flex;align-items:center;justify-content:space-between">
+                          <div style="display:flex;align-items:center;gap:7px">
+                            <span style="width:22px;height:22px;border-radius:50%;background:{{ c.ownerBg }};color:{{ c.ownerColor }};display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600">{{ c.ownerInitials }}</span>
+                            <span style="{{ c.typeStyle }}">{{ c.ownerType }}</span>
+                          </div>
+                        </div>
+                        <div style="height:2px;border-radius:2px;margin-top:12px;background:linear-gradient(90deg,var(--g500) {{ c.progress }}%, var(--border) {{ c.progress }}%)"></div>
+                      </div>
+                    </sc-for>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- ===== OVERVIEW ===== -->
+        <sc-if value="{{ isOverview }}" hint-placeholder-val="">
+          <div style="padding:28px 32px 40px;animation:gr-fadeup 0.3s ease-out">
+            <h1 style="margin:0 0 4px;font-size:24px;font-weight:700;letter-spacing:-0.02em">Good morning, Murugan.</h1>
+            <p style="margin:0 0 22px;font-size:13px;color:var(--ts)">Here's where the business stands this morning — Wednesday, 14 July 2026.</p>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:16px">
+              <sc-for list="{{ kpis }}" as="k" hint-placeholder-count="6">
+                <div style="position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px">
+                  <sc-if value="{{ k.glow }}" hint-placeholder-val="">
+                    <div style="position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,var(--g500),transparent)"></div>
+                    <div style="position:absolute;right:-30px;top:-30px;width:160px;height:160px;border-radius:50%;background:var(--glow);filter:blur(40px);pointer-events:none"></div>
+                  </sc-if>
+                  <div style="font-size:11px;font-weight:600;letter-spacing:0.09em;color:var(--tt);text-transform:uppercase;position:relative">{{ k.label }}</div>
+                  <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:12px;position:relative">
+                    <div>
+                      <div style="font-size:28px;font-weight:700;letter-spacing:-0.02em">{{ k.value }}</div>
+                      <div style="font-size:12px;font-weight:600;color:{{ k.dc }};margin-top:4px">{{ k.delta }}</div>
+                    </div>
+                    <sc-if value="{{ k.spark }}" hint-placeholder-val="">
+                      <svg width="120" height="30" viewBox="0 0 120 30" fill="none" style="opacity:0.9"><path d="{{ k.spark }}" stroke="{{ k.sc }}" stroke-width="1.6"/></svg>
+                    </sc-if>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+            <div style="display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-bottom:16px">
+              <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px 22px">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+                  <div style="font-size:14px;font-weight:600">Booked vs Billed vs Collected</div>
+                  <div style="display:flex;gap:16px;font-size:11px;color:var(--ts)">
+                    <span style="display:flex;align-items:center;gap:6px"><span style="width:14px;height:2px;background:var(--tt)"></span>Booked</span>
+                    <span style="display:flex;align-items:center;gap:6px"><span style="width:14px;height:2px;background:var(--g500)"></span>Billed</span>
+                    <span style="display:flex;align-items:center;gap:6px"><span style="width:14px;height:3px;background:var(--g300)"></span>Collected</span>
+                  </div>
+                </div>
+                <div style="font-size:11px;color:var(--tt);margin-bottom:14px">Last 90 days · the shaded gap is uncollected receivables</div>
+                <svg width="100%" viewBox="0 0 760 210" preserveAspectRatio="none" style="display:block">
+                  <defs>
+                    <linearGradient id="grCollArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--g300)" stop-opacity="0.28"/><stop offset="100%" stop-color="var(--g300)" stop-opacity="0"/></linearGradient>
+                  </defs>
+                  <path d="{{ chartGap }}" fill="var(--danger)" fill-opacity="0.10"/>
+                  <path d="{{ chartCollArea }}" fill="url(#grCollArea)"/>
+                  <path d="{{ chartBooked }}" stroke="var(--tt)" stroke-width="1.4" fill="none"/>
+                  <path d="{{ chartBilled }}" stroke="var(--g500)" stroke-width="2" fill="none"/>
+                  <path d="{{ chartCollected }}" stroke="var(--g300)" stroke-width="3" fill="none"/>
+                </svg>
+              </div>
+              <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px 22px">
+                <div style="font-size:14px;font-weight:600;margin-bottom:16px">Receivables Ageing</div>
+                <sc-for list="{{ ageBars }}" as="a" hint-placeholder-count="4">
+                  <div style="margin-bottom:16px">
+                    <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px"><span style="color:var(--ts)">{{ a.label }}</span><span style="font-weight:600">{{ a.amtStr }}</span></div>
+                    <div style="height:8px;border-radius:4px;background:var(--sunken);overflow:hidden"><div style="height:100%;width:{{ a.w }}%;background:{{ a.color }};border-radius:4px"></div></div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:16px">
+              <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px 22px">
+                <div style="font-size:14px;font-weight:600;margin-bottom:14px">Action Inbox</div>
+                <sc-for list="{{ inbox }}" as="i" hint-placeholder-count="5">
+                  <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)">
+                    <span style="width:7px;height:7px;border-radius:50%;background:{{ i.dot }};flex:none"></span>
+                    <div style="flex:1"><div style="font-size:13px;font-weight:500">{{ i.text }}</div><div style="font-size:11px;color:var(--tt)">{{ i.sub }}</div></div>
+                    <span style="font-size:12px;color:var(--g400)">Resolve →</span>
+                  </div>
+                </sc-for>
+              </div>
+              <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px 22px">
+                <div style="font-size:14px;font-weight:600;margin-bottom:14px">Top Customers</div>
+                <sc-for list="{{ topCust }}" as="c" hint-placeholder-count="5">
+                  <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px"><span style="color:var(--ts);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px">{{ c.name }}</span><span style="font-weight:600">{{ c.val }}</span></div>
+                </sc-for>
+              </div>
+              <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px 22px">
+                <div style="font-size:14px;font-weight:600;margin-bottom:14px">Top Products</div>
+                <sc-for list="{{ topProd }}" as="p" hint-placeholder-count="5">
+                  <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px"><span style="color:var(--ts);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px">{{ p.name }}</span><span style="font-weight:600">{{ p.val }}</span></div>
+                </sc-for>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- ===== CUSTOMERS ===== -->
+        <sc-if value="{{ isCustomers }}" hint-placeholder-val="">
+          <div style="padding:28px 32px 40px;animation:gr-fadeup 0.3s ease-out">
+            <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:18px">
+              <div><h1 style="margin:0;font-size:24px;font-weight:700;letter-spacing:-0.02em">Customers</h1><p style="margin:6px 0 0;font-size:13px;color:var(--ts)">{{ custCount }} accounts · credit utilisation shown inline in the outstanding column.</p></div>
+              <button onClick="{{ newCustomer }}" style="display:flex;align-items:center;gap:7px;height:34px;padding:0 14px;background:var(--g500);border:1px solid var(--g400);border-radius:8px;color:#fff;font-size:13px;font-weight:600;cursor:pointer"><i data-lucide="plus" style="width:15px;height:15px"></i>New Customer</button>
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+              <sc-for list="{{ custFilters }}" as="cf" hint-placeholder-count="5"><span style="font-size:12px;color:var(--ts);background:var(--sunken);border:1px solid var(--border);border-radius:20px;padding:5px 12px;display:flex;align-items:center;gap:6px">{{ cf }}<i data-lucide="x" style="width:12px;height:12px"></i></span></sc-for>
+            </div>
+            <div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface)">
+              <table style="width:100%;border-collapse:collapse;font-size:13px">
+                <thead><tr style="background:var(--sunken);text-align:left">
+                  <th style="padding:11px 14px;font-size:11px;font-weight:600;letter-spacing:0.06em;color:var(--tt);text-transform:uppercase">Code</th>
+                  <th style="padding:11px 14px;font-size:11px;font-weight:600;letter-spacing:0.06em;color:var(--tt);text-transform:uppercase">Customer</th>
+                  <th style="padding:11px 14px;font-size:11px;font-weight:600;letter-spacing:0.06em;color:var(--tt);text-transform:uppercase">Owner</th>
+                  <th style="padding:11px 14px;font-size:11px;font-weight:600;letter-spacing:0.06em;color:var(--tt);text-transform:uppercase;text-align:right">Limit</th>
+                  <th style="padding:11px 14px;font-size:11px;font-weight:600;letter-spacing:0.06em;color:var(--tt);text-transform:uppercase;text-align:center">Period</th>
+                  <th style="padding:11px 14px;font-size:11px;font-weight:600;letter-spacing:0.06em;color:var(--tt);text-transform:uppercase">Outstanding</th>
+                  <th style="padding:11px 14px;font-size:11px;font-weight:600;letter-spacing:0.06em;color:var(--tt);text-transform:uppercase;text-align:right">Overdue</th>
+                  <th style="padding:11px 14px;font-size:11px;font-weight:600;letter-spacing:0.06em;color:var(--tt);text-transform:uppercase">Status</th>
+                  <th style="padding:11px 14px;font-size:11px;font-weight:600;letter-spacing:0.06em;color:var(--tt);text-transform:uppercase;text-align:right">Last</th>
+                </tr></thead>
+                <tbody>
+                  <sc-for list="{{ custRows }}" as="c" hint-placeholder-count="12">
+                    <tr onClick="{{ c.onClick }}" style="border-top:1px solid var(--border);cursor:pointer" style-hover="background:var(--raised)">
+                      <td style="padding:12px 14px;font-family:'Geist Mono',monospace;font-size:12px;color:var(--ts)">{{ c.code }}</td>
+                      <td style="padding:12px 14px"><div style="font-weight:600">{{ c.name }}</div><div style="font-size:11px;color:var(--tt)">{{ c.city }} · {{ c.gstin }}</div></td>
+                      <td style="padding:12px 14px"><div style="display:flex;align-items:center;gap:8px"><span style="width:24px;height:24px;border-radius:50%;background:{{ c.ownerBg }};color:{{ c.ownerColor }};display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600">{{ c.ownerIni }}</span><span style="{{ c.typeStyle }}">{{ c.ownerType }}</span></div></td>
+                      <td style="padding:12px 14px;text-align:right;color:var(--ts)">{{ c.limitStr }}</td>
+                      <td style="padding:12px 14px;text-align:center;color:var(--ts)">{{ c.period }}d</td>
+                      <td style="padding:12px 14px;min-width:150px"><div style="display:flex;justify-content:space-between;margin-bottom:5px"><span style="font-weight:600">{{ c.outStr }}</span><span style="font-size:11px;color:{{ c.utilColor }}">{{ c.util }}%</span></div><div style="height:4px;border-radius:3px;background:var(--sunken);overflow:hidden"><div style="height:100%;width:{{ c.utilW }}%;background:{{ c.utilColor }};border-radius:3px"></div></div></td>
+                      <td style="padding:12px 14px;text-align:right;color:{{ c.overdueColor }};font-weight:500">{{ c.overdueStr }}</td>
+                      <td style="padding:12px 14px"><span style="{{ c.statusStyle }}">{{ c.status }}</span></td>
+                      <td style="padding:12px 14px;text-align:right;color:var(--tt)">{{ c.last }}</td>
+                    </tr>
+                  </sc-for>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- ===== CUSTOMER 360 ===== -->
+        <sc-if value="{{ isC360 }}" hint-placeholder-val="">
+          <div style="padding:28px 32px 40px;animation:gr-fadeup 0.3s ease-out">
+            <button onClick="{{ backToCustomers }}" style="display:flex;align-items:center;gap:6px;background:none;border:none;color:var(--ts);font-size:12px;cursor:pointer;margin-bottom:14px"><i data-lucide="arrow-left" style="width:14px;height:14px"></i>Customers</button>
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:20px;flex-wrap:wrap">
+              <div style="display:flex;align-items:center;gap:16px">
+                <span style="width:48px;height:48px;border-radius:12px;background:{{ cc.ownerBg }};color:{{ cc.ownerColor }};display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700">{{ cc.ownerIni }}</span>
+                <div>
+                  <div style="display:flex;align-items:center;gap:12px"><h1 style="margin:0;font-size:24px;font-weight:700;letter-spacing:-0.02em">{{ cc.name }}</h1><span style="{{ ccStatusStyle }}">{{ cc.status }}</span></div>
+                  <div style="font-size:12px;color:var(--tt);margin-top:5px;font-family:'Geist Mono',monospace">{{ cc.code }} · {{ cc.gstin }} · {{ cc.city }}</div>
+                </div>
+              </div>
+              <div style="display:flex;gap:26px">
+                <div><div style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Limit</div><div style="font-size:18px;font-weight:700;margin-top:4px">{{ ccLimitStr }}</div></div>
+                <div><div style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Available</div><div style="font-size:18px;font-weight:700;margin-top:4px;color:var(--g300)">{{ ccAvailStr }}</div></div>
+                <div><div style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Outstanding</div><div style="font-size:18px;font-weight:700;margin-top:4px">{{ ccOutStr }}</div></div>
+                <div><div style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Overdue</div><div style="font-size:18px;font-weight:700;margin-top:4px;color:var(--danger)">{{ ccOverStr }}</div></div>
+              </div>
+            </div>
+            <div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ts);margin-bottom:6px"><span>Credit utilisation</span><span style="color:{{ ringColor }}">{{ ccUtil }}% of limit</span></div><div style="height:8px;border-radius:4px;background:var(--sunken);position:relative;overflow:hidden"><div style="height:100%;width:{{ ccUtilW }}%;background:{{ ringColor }};border-radius:4px"></div></div></div>
+            <div style="display:flex;border-bottom:1px solid var(--border);margin:20px 0 22px">
+              <sc-for list="{{ c360tabs }}" as="t" hint-placeholder-count="4"><button onClick="{{ t.onClick }}" style="{{ t.style }}">{{ t.label }}</button></sc-for>
+            </div>
+
+            <sc-if value="{{ isCommercial }}" hint-placeholder-val="">
+              <div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:16px;align-items:stretch">
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:22px 30px;display:flex;flex-direction:column;align-items:center;justify-content:center">
+                  <div style="position:relative;width:140px;height:140px">
+                    <svg width="140" height="140" viewBox="0 0 140 140"><circle cx="70" cy="70" r="52" stroke="var(--sunken)" stroke-width="12" fill="none"/><circle cx="70" cy="70" r="52" stroke="{{ ringColor }}" stroke-width="12" fill="none" stroke-linecap="round" stroke-dasharray="{{ ringDash }}" transform="rotate(-90 70 70)"/></svg>
+                    <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><div style="font-size:26px;font-weight:700">{{ ccUtil }}%</div><div style="font-size:11px;color:var(--tt)">utilised</div></div>
+                  </div>
+                  <div style="font-size:12px;color:var(--ts);margin-top:12px">Credit utilisation</div>
+                </div>
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px 22px"><div style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Credit Limit</div><div style="font-size:26px;font-weight:700;margin:10px 0">{{ ccLimitStr }}</div><button style="display:flex;align-items:center;gap:6px;background:none;border:1px solid var(--border);border-radius:7px;padding:6px 12px;color:var(--ts);font-size:12px;cursor:pointer"><i data-lucide="pencil" style="width:12px;height:12px"></i>Request change</button></div>
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px 22px"><div style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Credit Period</div><div style="font-size:26px;font-weight:700;margin:10px 0">{{ cc.period }} days</div><button style="display:flex;align-items:center;gap:6px;background:none;border:1px solid var(--border);border-radius:7px;padding:6px 12px;color:var(--ts);font-size:12px;cursor:pointer"><i data-lucide="pencil" style="width:12px;height:12px"></i>Request change</button></div>
+              </div>
+            </sc-if>
+
+            <sc-if value="{{ isPricelistTab }}" hint-placeholder-val="">
+              <div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface)">
+                <table style="width:100%;border-collapse:collapse;font-size:13px">
+                  <thead><tr style="background:var(--sunken);text-align:left"><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Product</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em;text-align:right">Master</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em;text-align:right">Special</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Δ</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Valid</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Approved</th></tr></thead>
+                  <tbody><sc-for list="{{ ccPrices }}" as="p" hint-placeholder-count="2"><tr style="border-top:1px solid var(--border)"><td style="padding:12px 14px;font-weight:500">{{ p.product }}</td><td style="padding:12px 14px;text-align:right;color:var(--ts)">{{ p.masterStr }}</td><td style="padding:12px 14px;text-align:right;font-weight:600">{{ p.specialStr }}</td><td style="padding:12px 14px"><span style="font-size:11px;font-weight:600;color:{{ p.deltaColor }};background:{{ p.deltaBg }};border-radius:5px;padding:2px 7px">{{ p.delta }}</span></td><td style="padding:12px 14px;font-size:12px;color:var(--ts)">{{ p.from }} – {{ p.to }}</td><td style="padding:12px 14px;font-size:12px;color:var(--ts)">{{ p.by }}</td></tr></sc-for></tbody>
+                </table>
+                <div style="padding:14px"><button style="display:flex;align-items:center;gap:6px;background:none;border:1px solid var(--border);border-radius:7px;padding:7px 12px;color:var(--g400);font-size:12px;cursor:pointer"><i data-lucide="plus" style="width:13px;height:13px"></i>Add Special Rate</button></div>
+              </div>
+            </sc-if>
+
+            <sc-if value="{{ isVisitsTab }}" hint-placeholder-val="">
+              <div style="border-left:2px solid var(--border);margin-left:8px;padding-left:24px">
+                <sc-for list="{{ ccVisitsT }}" as="v" hint-placeholder-count="2">
+                  <div style="position:relative;padding-bottom:24px"><span style="position:absolute;left:-31px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--g500);border:3px solid var(--bg)"></span>
+                    <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ts)"><span style="font-weight:600;color:var(--tp)">{{ v.type }}</span> · {{ v.time }} · {{ v.person.name }}</div>
+                    <div style="margin:10px 0;padding:12px 16px;background:var(--sunken);border-left:2px solid var(--g500);border-radius:0 8px 8px 0;font-style:italic;font-size:14px;color:var(--tp);line-height:1.5">“{{ v.quote }}”</div>
+                    <div style="font-size:12px;color:var(--ts)">Outcome: <span style="color:var(--tp)">{{ v.outcome }}</span> · Next: {{ v.next }} ({{ v.nextDate }})</div>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+
+            <sc-if value="{{ isLedgerTab }}" hint-placeholder-val="">
+              <div style="display:flex;gap:8px;margin-bottom:14px"><button onClick="{{ openRP }}" style="display:flex;align-items:center;gap:7px;height:34px;padding:0 14px;background:var(--g500);border:1px solid var(--g400);border-radius:8px;color:#fff;font-size:13px;font-weight:600;cursor:pointer"><i data-lucide="banknote" style="width:15px;height:15px"></i>Record Payment</button><button style="display:flex;align-items:center;gap:7px;height:34px;padding:0 14px;background:transparent;border:1px solid var(--border);border-radius:8px;color:var(--ts);font-size:13px;cursor:pointer"><i data-lucide="download" style="width:14px;height:14px"></i>Export statement</button></div>
+              <div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface)">
+                <table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:var(--sunken);text-align:left"><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Entry</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em;text-align:right">Billed</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em;text-align:right">Collected</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em;text-align:right">Balance</th></tr></thead>
+                <tbody><sc-for list="{{ ledgerRows }}" as="l" hint-placeholder-count="5"><tr style="border-top:1px solid var(--border)"><td style="padding:12px 14px;font-family:'Geist Mono',monospace;font-size:12px">{{ l.label }}</td><td style="padding:12px 14px;text-align:right;color:var(--ts)">{{ l.billed }}</td><td style="padding:12px 14px;text-align:right;color:var(--g300)">{{ l.collected }}</td><td style="padding:12px 14px;text-align:right;font-weight:600">{{ l.bal }}</td></tr></sc-for></tbody></table>
+              </div>
+            </sc-if>
+          </div>
+        </sc-if>
+
+        <!-- ===== LEADS ===== -->
+        <sc-if value="{{ isLeads }}" hint-placeholder-val="">
+          <div style="padding:28px 32px 40px;animation:gr-fadeup 0.3s ease-out">
+            <div style="margin-bottom:20px"><h1 style="margin:0;font-size:24px;font-weight:700;letter-spacing:-0.02em">Leads</h1><p style="margin:6px 0 0;font-size:13px;color:var(--ts)">{{ leadCount }} prospects met in the field, not yet onboarded. Convert carries the full interaction history across.</p></div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px">
+              <sc-for list="{{ leadCards }}" as="l" hint-placeholder-count="6">
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px" style-hover="border-color:var(--border-strong)">
+                  <div style="display:flex;align-items:flex-start;justify-content:space-between"><div><div style="font-size:15px;font-weight:600">{{ l.company }}</div><div style="font-size:12px;color:var(--ts);margin-top:3px">{{ l.contact }} · {{ l.city }}</div></div><span style="{{ l.intStyle }}">{{ l.interest }}</span></div>
+                  <div style="display:flex;flex-wrap:wrap;gap:5px;margin:14px 0">
+                    <sc-for list="{{ l.products }}" as="p" hint-placeholder-count="2"><span style="font-size:10px;color:var(--ts);background:var(--sunken);border:1px solid var(--border);border-radius:5px;padding:2px 7px">{{ p }}</span></sc-for>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--tt);padding-top:12px;border-top:1px solid var(--border)"><span style="width:22px;height:22px;border-radius:50%;background:{{ l.person.bg }};color:{{ l.person.color }};display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600">{{ l.person.ini }}</span><span>Met by {{ l.person.name }} · {{ l.date }} · {{ l.source }}</span></div>
+                  <button onClick="{{ l.onConvert }}" style="width:100%;margin-top:14px;display:flex;align-items:center;justify-content:center;gap:8px;height:36px;background:var(--g-dim);border:1px solid var(--g600);border-radius:8px;color:var(--g300);font-size:13px;font-weight:600;cursor:pointer"><i data-lucide="user-plus" style="width:14px;height:14px"></i>Convert → Onboarding · {{ l.visits }} visits transfer</button>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- ===== VISIT FEED ===== -->
+        <sc-if value="{{ isVisits }}" hint-placeholder-val="">
+          <div style="padding:28px 32px 40px;display:grid;grid-template-columns:1fr 280px;gap:24px;animation:gr-fadeup 0.3s ease-out">
+            <div>
+              <div style="margin-bottom:20px"><h1 style="margin:0;font-size:24px;font-weight:700;letter-spacing:-0.02em">Visit Feed</h1><p style="margin:6px 0 0;font-size:13px;color:var(--ts)">The heartbeat of the field operation. Read what came back, assign who chases it.</p></div>
+              <div style="display:flex;flex-direction:column;gap:14px">
+                <sc-for list="{{ visitCards }}" as="v" hint-placeholder-count="6">
+                  <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px">
+                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+                      <span style="width:30px;height:30px;border-radius:50%;background:{{ v.person.bg }};color:{{ v.person.color }};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600">{{ v.person.ini }}</span>
+                      <div style="flex:1"><div style="font-size:13px;font-weight:600">{{ v.person.name }}</div><div style="font-size:11px;color:var(--tt)">{{ v.time }}</div></div>
+                      <span style="{{ v.typePillStyle }}">{{ v.type }}</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="font-size:14px;font-weight:600;color:{{ v.nameColor }}">{{ v.cust }}</span><sc-if value="{{ v.tag }}" hint-placeholder-val=""><span style="font-size:9px;font-weight:700;color:var(--info);border:1px solid var(--info);border-radius:4px;padding:1px 5px">{{ v.tag }}</span></sc-if></div>
+                    <div style="padding:14px 18px;background:var(--sunken);border-left:3px solid var(--g500);border-radius:0 8px 8px 0;font-style:italic;font-size:15px;line-height:1.55;color:var(--tp)">“{{ v.quote }}”</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:5px;margin:14px 0"><sc-for list="{{ v.products }}" as="p" hint-placeholder-count="2"><span style="font-size:10px;color:var(--ts);background:var(--sunken);border:1px solid var(--border);border-radius:5px;padding:2px 7px">{{ p }}</span></sc-for></div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-top:14px;border-top:1px solid var(--border)">
+                      <div style="display:flex;align-items:center;gap:14px"><span style="{{ v.outStyle }}">{{ v.outcome }}</span><span style="font-size:12px;color:var(--ts)">Next: {{ v.next }} · <span style="color:var(--tp)">{{ v.nextDate }}</span></span></div>
+                      <sc-if value="{{ v.fo }}" hint-placeholder-val="{{ v.fo }}">
+                        <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ts)"><i data-lucide="corner-down-right" style="width:14px;height:14px"></i>Assigned to<span style="width:22px;height:22px;border-radius:50%;background:{{ v.fo.bg }};color:{{ v.fo.color }};display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600">{{ v.fo.ini }}</span>{{ v.fo.name }}</div>
+                      </sc-if>
+                    </div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:14px">
+              <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px"><div style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Visits this week</div><div style="font-size:32px;font-weight:700;margin-top:8px">{{ visitsWeek }}</div></div>
+              <div style="background:var(--warn-dim);border:1px solid color-mix(in srgb,var(--warn) 30%,transparent);border-radius:10px;padding:16px 18px;display:flex;gap:12px;align-items:flex-start"><i data-lucide="alert-triangle" style="width:16px;height:16px;color:var(--warn);flex:none;margin-top:2px"></i><div style="font-size:13px;color:var(--tp)"><b>4 unassigned follow-ups</b><div style="font-size:12px;color:var(--ts);margin-top:3px">Waiting on the Sales Head to route.</div></div></div>
+              <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px"><div style="font-size:12px;font-weight:600;margin-bottom:12px">Filters</div><sc-for list="{{ visitFilters }}" as="vf" hint-placeholder-count="4"><label style="display:flex;align-items:center;gap:9px;font-size:13px;color:var(--ts);padding:6px 0;cursor:pointer"><span style="width:15px;height:15px;border:1px solid var(--border-strong);border-radius:4px"></span>{{ vf }}</label></sc-for></div>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- ===== FOLLOW-UPS ===== -->
+        <sc-if value="{{ isFollowups }}" hint-placeholder-val="">
+          <div style="padding:28px 32px 40px;animation:gr-fadeup 0.3s ease-out">
+            <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px"><div><h1 style="margin:0;font-size:24px;font-weight:700;letter-spacing:-0.02em">Follow-Ups</h1><p style="margin:6px 0 0;font-size:13px;color:var(--ts)"><span style="color:var(--danger);font-weight:600">{{ fuOverdue }} overdue</span> · {{ fuToday }} due today</p></div></div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px">
+              <sc-for list="{{ fuColumns }}" as="col" hint-placeholder-count="4">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px;padding:0 4px 12px"><span style="font-size:12px;font-weight:600;color:{{ col.headColor }}">{{ col.bucket }}</span><span style="font-size:11px;color:var(--tt);background:var(--sunken);border-radius:20px;padding:1px 7px">{{ col.count }}</span></div>
+                  <div style="display:flex;flex-direction:column;gap:10px;min-height:60px">
+                    <sc-for list="{{ col.cards }}" as="f" hint-placeholder-count="2">
+                      <div style="{{ f.style }}"><span style="{{ f.pulseStyle }}"></span>
+                        <div style="font-size:13px;font-weight:600;margin-bottom:6px">{{ f.cust }}</div>
+                        <div style="font-size:12px;color:var(--ts);line-height:1.45;margin-bottom:12px">{{ f.action }}</div>
+                        <div style="display:flex;align-items:center;justify-content:space-between"><div style="display:flex;align-items:center;gap:7px"><span style="width:20px;height:20px;border-radius:50%;background:{{ f.person.bg }};color:{{ f.person.color }};display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600">{{ f.person.ini }}</span><span style="font-size:11px;color:var(--tt)">{{ f.person.name }}</span></div><span style="font-size:11px;color:{{ col.headColor }};font-weight:500">{{ f.due }}</span></div>
+                      </div>
+                    </sc-for>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- ===== SALES TEAM ===== -->
+        <sc-if value="{{ isTeam }}" hint-placeholder-val="">
+          <div style="padding:28px 32px 40px;animation:gr-fadeup 0.3s ease-out">
+            <div style="margin-bottom:20px"><h1 style="margin:0;font-size:24px;font-weight:700;letter-spacing:-0.02em">Sales Team</h1><p style="margin:6px 0 0;font-size:13px;color:var(--ts)">In-house and agents, side by side — ranked by what came back, not what was booked.</p></div>
+            <div style="font-size:11px;font-weight:600;letter-spacing:0.09em;color:var(--tt);text-transform:uppercase;margin-bottom:12px">In-House · targets apply</div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:26px">
+              <sc-for list="{{ inhouse }}" as="m" hint-placeholder-count="3">
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px">
+                  <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px">
+                    <div style="position:relative;width:70px;height:70px;flex:none"><svg width="70" height="70" viewBox="0 0 70 70"><circle cx="35" cy="35" r="30" stroke="var(--sunken)" stroke-width="6" fill="none"/><circle cx="35" cy="35" r="30" stroke="{{ m.ringColor }}" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="{{ m.ringDash }}" transform="rotate(-90 35 35)"/></svg><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700">{{ m.att }}%</div></div>
+                    <div><div style="font-size:15px;font-weight:600">{{ m.name }}</div><div style="font-size:11px;color:var(--tt)">{{ m.territory }} · target {{ m.targetStr }}</div></div>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px"><div><div style="font-size:10px;color:var(--tt);text-transform:uppercase">Booked</div><div style="font-size:14px;font-weight:600;margin-top:2px">{{ m.bookedStr }}</div></div><div><div style="font-size:10px;color:var(--tt);text-transform:uppercase">Collected</div><div style="font-size:14px;font-weight:600;margin-top:2px;color:var(--g300)">{{ m.collectedStr }}</div></div><div><div style="font-size:10px;color:var(--tt);text-transform:uppercase">O/S</div><div style="font-size:14px;font-weight:600;margin-top:2px">{{ m.outStr }}</div></div></div>
+                  <div style="font-size:11px;color:var(--ts);margin-bottom:5px;display:flex;justify-content:between;gap:6px"><span>Collection quality</span><span style="margin-left:auto;font-weight:600;color:var(--tp)">{{ m.cq }}%</span></div>
+                  <div style="height:6px;border-radius:3px;background:var(--sunken);overflow:hidden;margin-bottom:14px"><div style="height:100%;width:{{ m.cq }}%;background:var(--g400);border-radius:3px"></div></div>
+                  <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--tt);border-top:1px solid var(--border);padding-top:12px"><span>{{ m.customers }} customers</span><span>{{ m.visits }} visits</span><span>{{ m.conv }}% conv</span></div>
+                </div>
+              </sc-for>
+            </div>
+            <div style="font-size:11px;font-weight:600;letter-spacing:0.09em;color:var(--tt);text-transform:uppercase;margin-bottom:12px">Agents · commission applies</div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:26px">
+              <sc-for list="{{ agents }}" as="m" hint-placeholder-count="2">
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px">
+                  <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px"><span style="width:44px;height:44px;border-radius:50%;background:{{ m.bg }};color:{{ m.color }};display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700">{{ m.ini }}</span><div><div style="font-size:15px;font-weight:600">{{ m.name }}</div><div style="font-size:11px;color:var(--tt)">{{ m.agency }}</div></div><span style="margin-left:auto;font-size:11px;font-weight:600;color:var(--gold);background:var(--gold-dim);border-radius:5px;padding:3px 9px">{{ m.commission }}% comm</span></div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px"><div><div style="font-size:10px;color:var(--tt);text-transform:uppercase">Booked</div><div style="font-size:14px;font-weight:600;margin-top:2px">{{ m.bookedStr }}</div></div><div><div style="font-size:10px;color:var(--tt);text-transform:uppercase">Collected</div><div style="font-size:14px;font-weight:600;margin-top:2px;color:var(--g300)">{{ m.collectedStr }}</div></div><div><div style="font-size:10px;color:var(--tt);text-transform:uppercase">O/S</div><div style="font-size:14px;font-weight:600;margin-top:2px;color:var(--danger)">{{ m.outStr }}</div></div></div>
+                  <div style="font-size:11px;color:var(--ts);margin-bottom:5px;display:flex;gap:6px"><span>Collection quality</span><span style="margin-left:auto;font-weight:600;color:var(--tp)">{{ m.cq }}%</span></div>
+                  <div style="height:6px;border-radius:3px;background:var(--sunken);overflow:hidden;margin-bottom:14px"><div style="height:100%;width:{{ m.cq }}%;background:var(--warn);border-radius:3px"></div></div>
+                  <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--tt);border-top:1px solid var(--border);padding-top:12px"><span>{{ m.customers }} customers</span><span>{{ m.visits }} visits</span><span>{{ m.conv }}% conv</span></div>
+                </div>
+              </sc-for>
+            </div>
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px 22px">
+              <div style="font-size:14px;font-weight:600;margin-bottom:4px">Leaderboard</div><div style="font-size:11px;color:var(--tt);margin-bottom:16px">Ranked by collected — deliberately.</div>
+              <sc-for list="{{ leaderRows }}" as="m" hint-placeholder-count="5">
+                <div style="display:flex;align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--border)">
+                  <span style="font-size:13px;font-weight:700;color:var(--tt);width:20px">{{ m.rank }}</span>
+                  <span style="width:28px;height:28px;border-radius:50%;background:{{ m.bg }};color:{{ m.color }};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600">{{ m.ini }}</span>
+                  <div style="width:130px"><div style="font-size:13px;font-weight:600">{{ m.name }}</div><span style="{{ m.typeStyle }}">{{ m.type }}</span></div>
+                  <div style="flex:1;height:8px;border-radius:4px;background:var(--sunken);overflow:hidden"><div style="height:100%;width:{{ m.barW }}%;background:var(--g400);border-radius:4px"></div></div>
+                  <span style="font-size:14px;font-weight:700;color:var(--g300);width:80px;text-align:right">{{ m.collectedStr }}</span>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- ===== PRICE LISTS ===== -->
+        <sc-if value="{{ isPricelists }}" hint-placeholder-val="">
+          <div style="padding:28px 32px 40px;animation:gr-fadeup 0.3s ease-out">
+            <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:18px"><div><h1 style="margin:0;font-size:24px;font-weight:700;letter-spacing:-0.02em">Price Lists</h1><p style="margin:6px 0 0;font-size:13px;color:var(--ts)">Customer-specific rates. Rows below floor price are flagged and route to approval.</p></div><button style="display:flex;align-items:center;gap:7px;height:34px;padding:0 14px;background:var(--g500);border:1px solid var(--g400);border-radius:8px;color:#fff;font-size:13px;font-weight:600;cursor:pointer"><i data-lucide="plus" style="width:15px;height:15px"></i>New Rate</button></div>
+            <div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface)">
+              <table style="width:100%;border-collapse:collapse;font-size:13px">
+                <thead><tr style="background:var(--sunken);text-align:left"><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Customer</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Product</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em;text-align:right">Master</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em;text-align:right">Special</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em;text-align:right">Floor</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Δ%</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Valid</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Approved</th><th style="padding:11px 14px;font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Status</th></tr></thead>
+                <tbody><sc-for list="{{ priceRows }}" as="p" hint-placeholder-count="10">
+                  <tr style="border-top:1px solid var(--border);{{ p.rowStyle }}"><td style="padding:12px 14px;font-weight:500">{{ p.cust }}</td><td style="padding:12px 14px;color:var(--ts)">{{ p.product }}</td><td style="padding:12px 14px;text-align:right;color:var(--ts)">{{ p.masterStr }}</td><td style="padding:12px 14px;text-align:right;font-weight:600">{{ p.specialStr }}</td><td style="padding:12px 14px;text-align:right;color:var(--tt)">{{ p.floorStr }}</td><td style="padding:12px 14px;color:{{ p.deltaColor }};font-weight:500">{{ p.delta }}</td><td style="padding:12px 14px;font-size:12px;color:var(--ts)">{{ p.from }} – {{ p.to }}</td><td style="padding:12px 14px;font-size:12px;color:var(--ts)">{{ p.by }}</td><td style="padding:12px 14px"><span style="{{ p.statusStyle }}">{{ p.status }}</span></td></tr>
+                </sc-for></tbody>
+              </table>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- ===== PLACEHOLDER ===== -->
+        <sc-if value="{{ isPlaceholder }}" hint-placeholder-val="">
+          <div style="min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:40px">
+            <span style="width:56px;height:56px;border-radius:12px;background:var(--g-dim);display:flex;align-items:center;justify-content:center;margin-bottom:18px"><i data-lucide="{{ placeholderIcon }}" style="width:26px;height:26px;color:var(--g400)"></i></span>
+            <h2 style="margin:0;font-size:18px;font-weight:600">{{ screenTitle }}</h2>
+            <p style="margin:8px 0 0;font-size:13px;color:var(--ts);max-width:360px">This screen lives in the {{ workspaceLabel }} workspace. The CRM workspace is fully built — jump in via the sidebar or ⌘K.</p>
+          </div>
+        </sc-if>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ===== COMMAND PALETTE ===== -->
+  <sc-if value="{{ paletteOpen }}" hint-placeholder-val="">
+    <div onClick="{{ closePalette }}" style="position:fixed;inset:0;z-index:9999;background:rgba(3,6,4,0.6);backdrop-filter:blur(3px);display:flex;align-items:flex-start;justify-content:center;padding-top:12vh">
+      <div onClick="{{ stop }}" style="width:min(600px,92vw);background:var(--raised);border:1px solid var(--border-strong);border-radius:14px;overflow:hidden;animation:gr-modalin 0.15s ease-out">
+        <div style="display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--border)">
+          <i data-lucide="search" style="width:18px;height:18px;color:var(--ts)"></i>
+          <input autofocus value="{{ paletteQuery }}" onInput="{{ onPaletteInput }}" placeholder="Jump to a page, customer, invoice…" style="flex:1;background:transparent;border:none;outline:none;color:var(--tp);font-size:15px" />
+          <span style="font-size:11px;border:1px solid var(--border-strong);border-radius:4px;padding:2px 6px;color:var(--tt);font-family:'Geist Mono',monospace">ESC</span>
+        </div>
+        <div style="max-height:52vh;overflow-y:auto;padding:8px">
+          <sc-for list="{{ paletteResults }}" as="r" hint-placeholder-count="6">
+            <button onClick="{{ r.onClick }}" style="width:100%;display:flex;align-items:center;gap:12px;padding:10px 12px;background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--tp);text-align:left" style-hover="background:var(--surface)">
+              <i data-lucide="{{ r.icon }}" style="width:16px;height:16px;color:var(--ts);flex:none"></i>
+              <span style="flex:1;font-size:14px">{{ r.label }}</span>
+              <span style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">{{ r.kind }}</span>
+            </button>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ===== NEW CUSTOMER MODAL ===== -->
+  <sc-if value="{{ ncOpen }}" hint-placeholder-val="">
+    <div onClick="{{ ncClose }}" style="position:fixed;inset:0;z-index:9999;background:rgba(3,6,4,0.6);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:24px">
+      <div onClick="{{ stop }}" style="width:min(680px,96vw);max-height:88vh;overflow-y:auto;background:var(--raised);border:1px solid var(--border-strong);border-radius:14px;animation:gr-modalin 0.15s ease-out">
+        <div style="padding:20px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:between"><div style="flex:1"><div style="font-size:16px;font-weight:700">New Customer</div><div style="font-size:12px;color:var(--ts);margin-top:3px">This creates an approval request — not a customer.</div></div><button onClick="{{ ncClose }}" style="background:none;border:none;color:var(--ts);cursor:pointer"><i data-lucide="x" style="width:18px;height:18px"></i></button></div>
+        <div style="display:flex;align-items:center;gap:8px;padding:18px 24px;border-bottom:1px solid var(--border)">
+          <sc-for list="{{ ncSteps }}" as="s" hint-placeholder-count="4"><div style="display:flex;align-items:center;gap:9px"><span style="{{ s.dotStyle }}">{{ s.num }}</span><span style="{{ s.labelStyle }}">{{ s.label }}</span></div><sc-if value="{{ s.num }}" hint-placeholder-val=""><span style="flex:1;height:1px;background:var(--border);min-width:14px"></span></sc-if></sc-for>
+        </div>
+        <div style="padding:24px">
+          <sc-if value="{{ ncStep0 }}" hint-placeholder-val="{{ true }}"><div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+            <label style="display:block"><span style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Legal Name</span><input value="Rathna Textiles" style="width:100%;margin-top:6px;height:38px;background:var(--sunken);border:1px solid var(--border);border-radius:8px;padding:0 12px;color:var(--tp);outline:none" /></label>
+            <label style="display:block"><span style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">GSTIN</span><input value="33AAPCR4567V1Z3" style="width:100%;margin-top:6px;height:38px;background:var(--sunken);border:1px solid var(--border);border-radius:8px;padding:0 12px;color:var(--tp);outline:none;font-family:'Geist Mono',monospace" /></label>
+            <label style="display:block"><span style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">City</span><input value="Tirupur" style="width:100%;margin-top:6px;height:38px;background:var(--sunken);border:1px solid var(--border);border-radius:8px;padding:0 12px;color:var(--tp);outline:none" /></label>
+            <label style="display:block"><span style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Contact Person</span><input value="Ramesh Kumar" style="width:100%;margin-top:6px;height:38px;background:var(--sunken);border:1px solid var(--border);border-radius:8px;padding:0 12px;color:var(--tp);outline:none" /></label>
+          </div></sc-if>
+          <sc-if value="{{ ncStep1 }}" hint-placeholder-val=""><div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+            <label style="display:block"><span style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Credit Limit (₹)</span><input value="15,00,000" style="width:100%;margin-top:6px;height:38px;background:var(--sunken);border:1px solid var(--border);border-radius:8px;padding:0 12px;color:var(--tp);outline:none" /></label>
+            <label style="display:block"><span style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Credit Period (days)</span><input value="45" style="width:100%;margin-top:6px;height:38px;background:var(--sunken);border:1px solid var(--border);border-radius:8px;padding:0 12px;color:var(--tp);outline:none" /></label>
+            <label style="display:block"><span style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Owner</span><input value="Priya M (In-House)" style="width:100%;margin-top:6px;height:38px;background:var(--sunken);border:1px solid var(--border);border-radius:8px;padding:0 12px;color:var(--tp);outline:none" /></label>
+            <label style="display:block"><span style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Payment Terms</span><input value="Net 45 · NEFT / Cheque" style="width:100%;margin-top:6px;height:38px;background:var(--sunken);border:1px solid var(--border);border-radius:8px;padding:0 12px;color:var(--tp);outline:none" /></label>
+          </div></sc-if>
+          <sc-if value="{{ ncStep2 }}" hint-placeholder-val=""><div style="display:flex;flex-direction:column;gap:12px">
+            <div style="border:1.5px dashed var(--border-strong);border-radius:10px;padding:28px;text-align:center;color:var(--ts)"><i data-lucide="upload-cloud" style="width:26px;height:26px;color:var(--tt)"></i><div style="font-size:13px;margin-top:8px">Drop GST certificate, PAN, cancelled cheque</div></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--sunken);border:1px solid var(--border);border-radius:8px;font-size:13px"><span>GST_Certificate.pdf</span><i data-lucide="check" style="width:15px;height:15px;color:var(--g300)"></i></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--sunken);border:1px solid var(--border);border-radius:8px;font-size:13px"><span>PAN_Card.pdf</span><i data-lucide="check" style="width:15px;height:15px;color:var(--g300)"></i></div>
+          </div></sc-if>
+          <sc-if value="{{ ncStep3 }}" hint-placeholder-val=""><div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px 24px;font-size:13px">
+              <div><div style="font-size:11px;color:var(--tt);text-transform:uppercase">Legal Name</div><div style="font-weight:600;margin-top:3px">Rathna Textiles</div></div>
+              <div><div style="font-size:11px;color:var(--tt);text-transform:uppercase">GSTIN</div><div style="font-weight:600;margin-top:3px;font-family:'Geist Mono',monospace">33AAPCR4567V1Z3</div></div>
+              <div><div style="font-size:11px;color:var(--tt);text-transform:uppercase">Credit Limit</div><div style="font-weight:600;margin-top:3px">₹15,00,000</div></div>
+              <div><div style="font-size:11px;color:var(--tt);text-transform:uppercase">Credit Period</div><div style="font-weight:600;margin-top:3px">45 days</div></div>
+              <div><div style="font-size:11px;color:var(--tt);text-transform:uppercase">Owner</div><div style="font-weight:600;margin-top:3px">Priya M</div></div>
+              <div><div style="font-size:11px;color:var(--tt);text-transform:uppercase">Documents</div><div style="font-weight:600;margin-top:3px">2 attached</div></div>
+            </div>
+            <div style="margin-top:18px;padding:12px 16px;background:var(--warn-dim);border:1px solid color-mix(in srgb,var(--warn) 30%,transparent);border-radius:8px;font-size:12px;color:var(--tp);display:flex;gap:10px"><i data-lucide="info" style="width:15px;height:15px;color:var(--warn);flex:none;margin-top:1px"></i>Submitting sends this to Murugan S for approval. The customer is not created until approved.</div>
+          </div></sc-if>
+        </div>
+        <div style="padding:18px 24px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+          <button onClick="{{ ncBack }}" style="background:none;border:1px solid var(--border);border-radius:8px;padding:9px 16px;color:var(--ts);font-size:13px;cursor:pointer">Back</button>
+          <sc-if value="{{ ncStep3 }}" hint-placeholder-val="">
+            <button onClick="{{ ncSubmit }}" style="background:var(--g500);border:1px solid var(--g400);border-radius:8px;padding:9px 18px;color:#fff;font-size:13px;font-weight:600;cursor:pointer">Submit for Approval</button>
+          </sc-if>
+          <sc-if value="{{ ncStep0 }}" hint-placeholder-val="{{ true }}">
+            <button onClick="{{ ncNext }}" style="background:var(--g500);border:1px solid var(--g400);border-radius:8px;padding:9px 18px;color:#fff;font-size:13px;font-weight:600;cursor:pointer">Continue</button>
+          </sc-if>
+          <sc-if value="{{ ncStep1 }}" hint-placeholder-val="">
+            <button onClick="{{ ncNext }}" style="background:var(--g500);border:1px solid var(--g400);border-radius:8px;padding:9px 18px;color:#fff;font-size:13px;font-weight:600;cursor:pointer">Continue</button>
+          </sc-if>
+          <sc-if value="{{ ncStep2 }}" hint-placeholder-val="">
+            <button onClick="{{ ncNext }}" style="background:var(--g500);border:1px solid var(--g400);border-radius:8px;padding:9px 18px;color:#fff;font-size:13px;font-weight:600;cursor:pointer">Review</button>
+          </sc-if>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ===== RECORD PAYMENT MODAL ===== -->
+  <sc-if value="{{ rpOpen }}" hint-placeholder-val="">
+    <div onClick="{{ rpClose }}" style="position:fixed;inset:0;z-index:9999;background:rgba(3,6,4,0.6);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:24px">
+      <div onClick="{{ stop }}" style="width:min(620px,96vw);max-height:88vh;overflow-y:auto;background:var(--raised);border:1px solid var(--border-strong);border-radius:14px;animation:gr-modalin 0.15s ease-out">
+        <div style="padding:20px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center"><div style="flex:1"><div style="font-size:16px;font-weight:700">Record Payment</div><div style="font-size:12px;color:var(--ts);margin-top:3px">KPR Fabrics · auto-allocates oldest invoices first</div></div><button onClick="{{ rpClose }}" style="background:none;border:none;color:var(--ts);cursor:pointer"><i data-lucide="x" style="width:18px;height:18px"></i></button></div>
+        <div style="padding:24px">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:22px">
+            <label style="display:block"><span style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Amount Received (₹)</span><input value="{{ rpAmount }}" onInput="{{ onRpAmount }}" placeholder="2,40,000" autofocus style="width:100%;margin-top:6px;height:40px;background:var(--sunken);border:1px solid var(--border);border-radius:8px;padding:0 12px;color:var(--tp);outline:none;font-size:16px;font-weight:600" /></label>
+            <label style="display:block"><span style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em">Mode</span><input value="NEFT · Ref 20260714HDFC" style="width:100%;margin-top:6px;height:40px;background:var(--sunken);border:1px solid var(--border);border-radius:8px;padding:0 12px;color:var(--tp);outline:none" /></label>
+          </div>
+          <div style="font-size:11px;color:var(--tt);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:12px">Open Invoices · outstanding {{ rpOpenTotalStr }}</div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <sc-for list="{{ rpAlloc }}" as="iv" hint-placeholder-count="3">
+              <div style="background:var(--sunken);border:1px solid var(--border);border-radius:8px;padding:12px 14px">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px"><div style="display:flex;align-items:center;gap:10px"><span style="width:15px;height:15px;border:1px solid var(--border-strong);border-radius:4px;display:flex;align-items:center;justify-content:center;background:var(--g500)"><i data-lucide="check" style="width:11px;height:11px;color:#fff"></i></span><span style="font-family:'Geist Mono',monospace;font-size:12px">{{ iv.no }}</span><span style="font-size:11px;color:var(--tt)">{{ iv.date }}</span></div><span style="font-size:12px;color:var(--ts)">of {{ iv.outStr }}</span></div>
+                <div style="display:flex;align-items:center;gap:12px"><div style="flex:1;height:6px;border-radius:3px;background:var(--bg);overflow:hidden"><div style="height:100%;width:{{ iv.pct }}%;background:{{ iv.allocColor }};border-radius:3px;transition:width .2s"></div></div><span style="font-size:13px;font-weight:600;color:{{ iv.allocColor }};width:90px;text-align:right">{{ iv.allocStr }}</span></div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="padding:18px 24px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px"><button onClick="{{ rpClose }}" style="background:none;border:1px solid var(--border);border-radius:8px;padding:9px 16px;color:var(--ts);font-size:13px;cursor:pointer">Cancel</button><button onClick="{{ rpSave }}" style="background:var(--g500);border:1px solid var(--g400);border-radius:8px;padding:9px 18px;color:#fff;font-size:13px;font-weight:600;cursor:pointer">Record Payment</button></div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ===== TOAST ===== -->
+  <sc-if value="{{ toast }}" hint-placeholder-val="">
+    <div style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:10000;background:var(--raised);border:1px solid var(--g600);border-left:3px solid var(--g500);border-radius:10px;padding:14px 18px;display:flex;align-items:center;gap:12px;max-width:520px;animation:gr-fadeup 0.2s ease-out;box-shadow:0 8px 30px rgba(0,0,0,0.4)">
+      <span style="width:22px;height:22px;border-radius:50%;background:var(--g-dim);display:flex;align-items:center;justify-content:center;flex:none"><i data-lucide="check" style="width:14px;height:14px;color:var(--g300)"></i></span>
+      <span style="font-size:13px;color:var(--tp)">{{ toast }}</span>
+    </div>
+  </sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:940}}">
+class Component extends DCLogic {
+  state = { theme:'dark', workspace:'CRM', view:'pipeline', paletteOpen:false, paletteQuery:'', c360code:'GAR-C-003', c360tab:'commercial', ncOpen:false, ncStep:0, rpOpen:false, rpStep:0, rpAmount:'', toast:'' };
+
+  // ---------- static data ----------
+  people = {
+    murugan:{name:'Murugan S', role:'CEO · Admin', type:'ADMIN', ini:'MS', color:'#1F7A4C'},
+    karthik:{name:'Karthik R', role:'Sales Head', type:'SALES HEAD', ini:'KR', color:'#4A90D9'},
+    priya:{name:'Priya M', role:'In-House Sales', type:'IN-HOUSE', ini:'PM', color:'#C9A227'},
+    rajesh:{name:'Rajesh K', role:'In-House Sales', type:'IN-HOUSE', ini:'RK', color:'#2E9E63'},
+    vignesh:{name:'Vignesh A', role:'Agent · Kovai Chem Agencies', type:'AGENT', ini:'VA', color:'#D9922B'},
+    suresh:{name:'Suresh B', role:'Agent · SRB Marketing', type:'AGENT', ini:'SB', color:'#8B5CF6'},
+    deepa:{name:'Deepa L', role:'Accounts', type:'ACCOUNTS', ini:'DL', color:'#DC5A5A'},
+    manoj:{name:'Manoj T', role:'Inventory', type:'INVENTORY', ini:'MT', color:'#0EA5A5'},
+  };
+
+  STAGES = ['Lead','Contacted','Quoted','Negotiating','Order Placed','Invoiced','Collected'];
+
+  WORKSPACES = [
+    {id:'COMMAND', label:'Command', short:'CMD', icon:'command', view:'overview'},
+    {id:'CRM', label:'CRM', short:'CRM', icon:'contact', view:'pipeline'},
+    {id:'OPS', label:'Operations', short:'OPS', icon:'package', view:'orders'},
+    {id:'CONTROL', label:'Control', short:'CTRL', icon:'shield', view:'masters'},
+  ];
+
+  NAV = {
+    COMMAND:[{items:[
+      {id:'overview', label:'Overview', icon:'layout-dashboard'},
+      {id:'approvals', label:'Approvals', icon:'check-check', badge:7, badgeType:'warn'},
+      {id:'targets', label:'Targets & Performance', icon:'target'},
+    ]}],
+    CRM:[{items:[
+      {id:'pipeline', label:'Pipeline', icon:'kanban-square'},
+      {id:'customers', label:'Customers', icon:'building-2'},
+      {id:'leads', label:'Leads', icon:'sparkles', badge:12, badgeType:'warn'},
+      {id:'visits', label:'Visit Feed', icon:'activity'},
+      {id:'followups', label:'Follow-Ups', icon:'bell-ring', badge:3, badgeType:'danger'},
+      {id:'team', label:'Sales Team', icon:'users'},
+      {id:'pricelists', label:'Price Lists', icon:'tags'},
+    ]}],
+    OPS:[
+      {label:'Sales', items:[{id:'orders',label:'Sales Orders',icon:'file-text'},{id:'dispatch',label:'Dispatch',icon:'truck'},{id:'invoices',label:'Invoices',icon:'receipt'}]},
+      {label:'Inventory', items:[{id:'stock',label:'Current Stock',icon:'boxes'},{id:'inward',label:'Inward (GRN)',icon:'package-plus'},{id:'outward',label:'Outward / Issue',icon:'package-minus'}]},
+      {label:'Accounts', items:[{id:'receivables',label:'Receivables',icon:'wallet'},{id:'receipts',label:'Payment Receipts',icon:'banknote'},{id:'notes',label:'Credit / Debit Notes',icon:'file-minus'}]},
+    ],
+    CONTROL:[{items:[
+      {id:'masters', label:'Masters', icon:'database'},
+      {id:'users', label:'Users & Roles', icon:'user-cog'},
+      {id:'audit', label:'Audit Log', icon:'scroll-text'},
+      {id:'settings', label:'Settings', icon:'settings'},
+    ]}],
+  };
+
+  SCREEN_META = {
+    overview:['Overview','layout-dashboard'], approvals:['Approvals','check-check'], targets:['Targets & Performance','target'],
+    pipeline:['Pipeline','kanban-square'], customers:['Customers','building-2'], leads:['Leads','sparkles'],
+    visits:['Visit Feed','activity'], followups:['Follow-Ups','bell-ring'], team:['Sales Team','users'], pricelists:['Price Lists','tags'],
+    orders:['Sales Orders','file-text'], dispatch:['Dispatch','truck'], invoices:['Invoices','receipt'],
+    stock:['Current Stock','boxes'], inward:['Inward (GRN)','package-plus'], outward:['Outward / Issue','package-minus'],
+    receivables:['Receivables','wallet'], receipts:['Payment Receipts','banknote'], notes:['Credit / Debit Notes','file-minus'],
+    masters:['Masters','database'], users:['Users & Roles','user-cog'], audit:['Audit Log','scroll-text'], settings:['Settings','settings'],
+  };
+
+  BUILT = ['pipeline','visits','customers','c360','leads','followups','team','pricelists','overview'];
+
+  deals = [
+    {id:'d1', cust:'Kongu Fabrics', value:320000, stage:'Lead', owner:'vignesh', days:3, products:['Soda Ash Dense']},
+    {id:'d2', cust:'Sakthi Enterprises', value:185000, stage:'Lead', owner:'suresh', days:6, products:['Citric Acid Mono']},
+    {id:'d3', cust:'Senthil Processing Mills', value:540000, stage:'Lead', owner:'priya', days:2, products:['Caustic Soda Lye']},
+    {id:'d4', cust:'Bannari Dyeworks', value:860000, stage:'Contacted', owner:'rajesh', days:9, products:['H₂O₂ 50%','Acetic Acid']},
+    {id:'d5', cust:'Lakshmi Chemicals & Co', value:240000, stage:'Contacted', owner:'vignesh', days:17, products:['Sodium Sulphate']},
+    {id:'d6', cust:'KPR Fabrics', value:1245600, stage:'Quoted', owner:'priya', days:11, products:['NaOH Flakes','Soda Ash']},
+    {id:'d7', cust:'Coimbatore Dyeing Mills', value:675000, stage:'Quoted', owner:'suresh', days:22, products:['Sodium Hypochlorite']},
+    {id:'d8', cust:'Anand Processors', value:420000, stage:'Quoted', owner:'rajesh', days:5, products:['HCl 33%']},
+    {id:'d9', cust:'Sri Venkateshwara Textiles', value:1800000, stage:'Negotiating', owner:'priya', days:8, products:['NaOH Flakes','H₂O₂ 50%','Soda Ash']},
+    {id:'d10', cust:'Vardhman Textile Processing', value:930000, stage:'Negotiating', owner:'vignesh', days:34, products:['Sulphuric Acid 98%']},
+    {id:'d11', cust:'Coimbatore Dyeing Mills', value:780000, stage:'Order Placed', owner:'rajesh', days:4, products:['Caustic Soda Lye']},
+    {id:'d12', cust:'Sakthi Enterprises', value:360000, stage:'Order Placed', owner:'suresh', days:12, products:['Citric Acid Mono']},
+    {id:'d13', cust:'Anand Processors', value:510000, stage:'Invoiced', owner:'priya', days:6, products:['HCl 33%']},
+    {id:'d14', cust:'KPR Fabrics', value:1120000, stage:'Invoiced', owner:'vignesh', days:15, products:['NaOH Flakes']},
+    {id:'d15', cust:'Senthil Processing Mills', value:295000, stage:'Invoiced', owner:'rajesh', days:3, products:['Soda Ash Dense']},
+    {id:'d16', cust:'Sri Venkateshwara Textiles', value:1450000, stage:'Collected', owner:'priya', days:2, products:['H₂O₂ 50%']},
+    {id:'d17', cust:'Bannari Dyeworks', value:640000, stage:'Collected', owner:'suresh', days:5, products:['Acetic Acid']},
+    {id:'d18', cust:'Lakshmi Chemicals & Co', value:485000, stage:'Collected', owner:'rajesh', days:1, products:['Sodium Sulphate']},
+    {id:'d19', cust:'Kongu Fabrics', value:810000, stage:'Collected', owner:'vignesh', days:4, products:['Soda Ash Dense']},
+  ];
+
+  customers = [
+    {code:'GAR-C-012', name:'Sri Venkateshwara Textiles', city:'Tirupur', gstin:'33AABCS1234F1Z5', owner:'priya', limit:5000000, period:60, out:4230000, overdue:0, status:'Active', last:'02 Jul'},
+    {code:'GAR-C-008', name:'Coimbatore Dyeing Mills', city:'Coimbatore', gstin:'33AACCC5678G1Z2', owner:'suresh', limit:3000000, period:45, out:2870000, overdue:420000, status:'Active', last:'28 Jun'},
+    {code:'GAR-C-021', name:'Anand Processors Pvt Ltd', city:'Karur', gstin:'33AAECA9012H1Z8', owner:'rajesh', limit:2500000, period:45, out:1180000, overdue:0, status:'Active', last:'05 Jul'},
+    {code:'GAR-C-003', name:'KPR Fabrics', city:'Coimbatore', gstin:'33AAACK3456J1Z1', owner:'priya', limit:4000000, period:60, out:3820000, overdue:640000, status:'Active', last:'01 Jul'},
+    {code:'GAR-C-017', name:'Lakshmi Chemicals & Co', city:'Erode', gstin:'33AAGCL7890K1Z4', owner:'vignesh', limit:1500000, period:30, out:1470000, overdue:390000, status:'Limit Breached', last:'19 Jun'},
+    {code:'GAR-C-009', name:'Vardhman Textile Processing', city:'Erode', gstin:'33AACCV2345L1Z7', owner:'vignesh', limit:3500000, period:45, out:2010000, overdue:0, status:'Active', last:'30 Jun'},
+    {code:'GAR-C-025', name:'Sakthi Enterprises', city:'Salem', gstin:'33AAFCS6789M1Z0', owner:'suresh', limit:2000000, period:30, out:1930000, overdue:720000, status:'On Hold', last:'12 Jun'},
+    {code:'GAR-C-014', name:'Bannari Dyeworks', city:'Sathyamangalam', gstin:'33AAHCB1122N1Z3', owner:'rajesh', limit:2500000, period:45, out:640000, overdue:0, status:'Active', last:'04 Jul'},
+    {code:'GAR-C-019', name:'Senthil Processing Mills', city:'Tiruppur', gstin:'33AAJCS3344P1Z6', owner:'priya', limit:3000000, period:60, out:2260000, overdue:180000, status:'Active', last:'29 Jun'},
+    {code:'GAR-C-031', name:'Kongu Fabrics', city:'Perundurai', gstin:'33AAKCK5566Q1Z9', owner:'vignesh', limit:1200000, period:30, out:0, overdue:0, status:'New', last:'—'},
+    {code:'GAR-C-006', name:'Amman Textile Chem', city:'Dindigul', gstin:'33AALCA7788R1Z2', owner:'rajesh', limit:1800000, period:45, out:1340000, overdue:0, status:'Active', last:'27 Jun'},
+    {code:'GAR-C-028', name:'Sri Balaji Dyers', city:'Tirupur', gstin:'33AAMCS9900S1Z5', owner:'suresh', limit:2200000, period:45, out:2090000, overdue:510000, status:'Active', last:'21 Jun'},
+    {code:'GAR-C-033', name:'Nithya Processing', city:'Karur', gstin:'33AANCN1234T1Z8', owner:'priya', limit:1600000, period:30, out:880000, overdue:0, status:'Active', last:'06 Jul'},
+    {code:'GAR-C-041', name:'Velavan Fabrics', city:'Salem', gstin:'33AAOCV5678U1Z1', owner:'vignesh', limit:1000000, period:30, out:960000, overdue:240000, status:'On Hold', last:'15 Jun'},
+  ];
+
+  leads = [
+    {id:'l1', company:'Rathna Textiles', contact:'Ramesh Kumar', city:'Tirupur', metBy:'vignesh', date:'08 Jul', interest:'Hot', products:['NaOH Flakes','Soda Ash'], source:'Field Visit', visits:4},
+    {id:'l2', company:'Green Valley Dyers', contact:'S. Anand', city:'Erode', metBy:'suresh', date:'07 Jul', interest:'Warm', products:['H₂O₂ 50%'], source:'Referral', visits:2},
+    {id:'l3', company:'Cauvery Processing', contact:'Meena R', city:'Karur', metBy:'priya', date:'06 Jul', interest:'Hot', products:['Caustic Soda Lye','HCl 33%'], source:'Enquiry', visits:3},
+    {id:'l4', company:'Sri Murugan Mills', contact:'K. Palanisamy', city:'Salem', metBy:'rajesh', date:'05 Jul', interest:'Warm', products:['Acetic Acid'], source:'Field Visit', visits:1},
+    {id:'l5', company:'Deepam Fabrics', contact:'Vijay S', city:'Coimbatore', metBy:'vignesh', date:'04 Jul', interest:'Cold', products:['Sodium Sulphate'], source:'Cold Call', visits:1},
+    {id:'l6', company:'Sri Sakthi Dyeing', contact:'Bala G', city:'Tirupur', metBy:'suresh', date:'03 Jul', interest:'Hot', products:['Sulphuric Acid 98%','Soda Ash'], source:'Exhibition', visits:5},
+    {id:'l7', company:'Modern Textile Chem', contact:'Arun V', city:'Erode', metBy:'priya', date:'02 Jul', interest:'Warm', products:['Citric Acid Mono'], source:'Referral', visits:2},
+    {id:'l8', company:'PSG Processors', contact:'Divya M', city:'Coimbatore', metBy:'rajesh', date:'01 Jul', interest:'Warm', products:['Sodium Hypochlorite'], source:'Enquiry', visits:2},
+    {id:'l9', company:'Senthil Colours', contact:'R. Karthik', city:'Karur', metBy:'vignesh', date:'30 Jun', interest:'Cold', products:['HCl 33%'], source:'Field Visit', visits:1},
+  ];
+
+  visits = [
+    {id:'v1', person:'vignesh', cust:'Rathna Textiles', isLead:true, type:'NEW', time:'Today · 10:24 AM', quote:'We are shifting two units to a new bleaching line next month. If your peroxide grade holds concentration, we can move ₹8–10L a month to you.', outcome:'Needs Quote', products:['H₂O₂ 50%','NaOH Flakes'], next:'Send formal quote with volume slab', nextDate:'10 Jul', followOwner:'priya'},
+    {id:'v2', person:'priya', cust:'Sri Venkateshwara Textiles', isLead:false, type:'RECURRING', time:'Today · 9:10 AM', quote:'Payment for last two invoices will clear by Friday. Please don\'t hold the next dispatch, the caustic stock is running low here.', outcome:'Order Placed', products:['Caustic Soda Lye'], next:'Confirm dispatch, follow payment', nextDate:'11 Jul', followOwner:'deepa'},
+    {id:'v3', person:'suresh', cust:'Sakthi Enterprises', isLead:false, type:'FOLLOW-UP', time:'Yesterday · 4:45 PM', quote:'Your rate is ₹200 higher than what SPIC is quoting us. Match it and I\'ll give you the full monthly order, otherwise I have to split.', outcome:'Negotiating', products:['Citric Acid Mono'], next:'Escalate price variance to Sales Head', nextDate:'09 Jul', followOwner:'karthik'},
+    {id:'v4', person:'rajesh', cust:'Bannari Dyeworks', isLead:false, type:'RECURRING', time:'Yesterday · 2:30 PM', quote:'All good with the last batch. Send the same acetic acid grade, same quantity. We may increase next month if the season holds.', outcome:'Order Placed', products:['Acetic Acid'], next:'Book repeat order', nextDate:'—', followOwner:''},
+    {id:'v5', person:'vignesh', cust:'Lakshmi Chemicals & Co', isLead:false, type:'CALL', time:'Yesterday · 11:15 AM', quote:'We are stretched on cash this month. Can you extend the credit period to 45 days just for this order? We\'ve never defaulted.', outcome:'Deferred', products:['Sodium Sulphate'], next:'Raise credit-period override request', nextDate:'09 Jul', followOwner:'karthik'},
+    {id:'v6', person:'priya', cust:'Cauvery Processing', isLead:true, type:'NEW', time:'2 days ago · 3:20 PM', quote:'We currently buy from a local trader but quality is inconsistent. Give us a trial drum of caustic lye and if it passes we onboard fully.', outcome:'Interested', products:['Caustic Soda Lye','HCl 33%'], next:'Arrange sample dispatch', nextDate:'10 Jul', followOwner:'manoj'},
+    {id:'v7', person:'suresh', cust:'Coimbatore Dyeing Mills', isLead:false, type:'FOLLOW-UP', time:'2 days ago · 12:00 PM', quote:'Quote received, under review with our director. Should have a decision by early next week. The pricing looks workable.', outcome:'Negotiating', products:['Sodium Hypochlorite'], next:'Follow up on quote decision', nextDate:'12 Jul', followOwner:'suresh'},
+    {id:'v8', person:'rajesh', cust:'Sri Murugan Mills', isLead:true, type:'NEW', time:'3 days ago · 5:05 PM', quote:'Not looking to switch suppliers right now, current contract runs till September. Check back with me then.', outcome:'Not Interested', products:['Acetic Acid'], next:'Set reminder for September', nextDate:'01 Sep', followOwner:''},
+    {id:'v9', person:'priya', cust:'KPR Fabrics', isLead:false, type:'RECURRING', time:'3 days ago · 10:40 AM', quote:'The outstanding is high because our own receivables are stuck. We\'ll clear ₹6L this week. Keep supplying, we\'re a long-term account.', outcome:'Deferred', products:['NaOH Flakes'], next:'Coordinate collection with accounts', nextDate:'11 Jul', followOwner:'deepa'},
+    {id:'v10', person:'vignesh', cust:'Sri Sakthi Dyeing', isLead:true, type:'RECURRING', time:'4 days ago · 1:15 PM', quote:'Impressed with the sample. Send commercial terms for a 5-tonne monthly commitment of soda ash and sulphuric acid.', outcome:'Interested', products:['Soda Ash','Sulphuric Acid 98%'], next:'Prepare commercial proposal', nextDate:'09 Jul', followOwner:'karthik'},
+  ];
+
+  followups = [
+    {id:'f1', cust:'Sakthi Enterprises', action:'Escalate ₹200 price variance to Sales Head', owner:'karthik', due:'Overdue · 2d', bucket:'Overdue'},
+    {id:'f2', cust:'Lakshmi Chemicals & Co', action:'Credit-period override decision', owner:'karthik', due:'Overdue · 1d', bucket:'Overdue'},
+    {id:'f3', cust:'Sri Balaji Dyers', action:'Chase ₹5.1L overdue payment', owner:'deepa', due:'Overdue · 4d', bucket:'Overdue'},
+    {id:'f4', cust:'Sri Venkateshwara Textiles', action:'Confirm dispatch + follow payment', owner:'priya', due:'Today · 2 PM', bucket:'Today'},
+    {id:'f5', cust:'Cauvery Processing', action:'Arrange sample dispatch', owner:'manoj', due:'Today · 4 PM', bucket:'Today'},
+    {id:'f6', cust:'Rathna Textiles', action:'Send formal quote with volume slab', owner:'priya', due:'Tomorrow', bucket:'This Week'},
+    {id:'f7', cust:'Sri Sakthi Dyeing', action:'Prepare commercial proposal', owner:'karthik', due:'10 Jul', bucket:'This Week'},
+    {id:'f8', cust:'Coimbatore Dyeing Mills', action:'Follow up on quote decision', owner:'suresh', due:'12 Jul', bucket:'This Week'},
+    {id:'f9', cust:'KPR Fabrics', action:'Coordinate ₹6L collection', owner:'deepa', due:'11 Jul', bucket:'This Week'},
+    {id:'f10', cust:'Sri Murugan Mills', action:'September re-approach reminder', owner:'rajesh', due:'01 Sep', bucket:'Later'},
+    {id:'f11', cust:'Deepam Fabrics', action:'Second-touch call', owner:'vignesh', due:'20 Jul', bucket:'Later'},
+  ];
+
+  salesTeam = {
+    inhouse:[
+      {key:'priya', target:6000000, booked:6540000, collected:5120000, out:1420000, customers:9, visits:38, orders:14, conv:64},
+      {key:'rajesh', target:5000000, booked:4380000, collected:3960000, out:920000, customers:7, visits:31, orders:11, conv:58},
+      {key:'karthik', target:8000000, booked:7820000, collected:7240000, out:1180000, customers:6, visits:22, orders:9, conv:71},
+    ],
+    agents:[
+      {key:'vignesh', agency:'Kovai Chem Agencies', commission:2.5, booked:5210000, collected:3480000, out:2310000, customers:11, visits:44, orders:13, conv:41},
+      {key:'suresh', agency:'SRB Marketing', commission:3.0, booked:3960000, collected:2640000, out:1930000, customers:8, visits:29, orders:8, conv:47},
+    ],
+  };
+
+  priceLists = [
+    {cust:'Sri Venkateshwara Textiles', product:'Sodium Hydroxide Flakes (98%)', master:4200, special:3980, from:'01 Apr 26', to:'31 Mar 27', by:'Karthik R', status:'Active', floor:3900},
+    {cust:'Coimbatore Dyeing Mills', product:'Hydrogen Peroxide 50%', master:3600, special:3420, from:'01 Apr 26', to:'30 Sep 26', by:'Karthik R', status:'Active', floor:3300},
+    {cust:'KPR Fabrics', product:'Soda Ash Dense', master:2800, special:2650, from:'01 May 26', to:'31 Mar 27', by:'Murugan S', status:'Active', floor:2500},
+    {cust:'Sakthi Enterprises', product:'Citric Acid Monohydrate', master:9800, special:9500, from:'01 Jun 26', to:'31 Dec 26', by:'Karthik R', status:'Pending', floor:9200},
+    {cust:'Vardhman Textile Processing', product:'Sulphuric Acid 98%', master:2200, special:1980, from:'01 Apr 26', to:'31 Mar 27', by:'Murugan S', status:'Active', floor:2100},
+    {cust:'Anand Processors Pvt Ltd', product:'Hydrochloric Acid 33%', master:1600, special:1520, from:'15 Apr 26', to:'31 Mar 27', by:'Karthik R', status:'Active', floor:1400},
+    {cust:'Lakshmi Chemicals & Co', product:'Sodium Sulphate', master:1800, special:1650, from:'01 May 26', to:'31 Oct 26', by:'Karthik R', status:'Active', floor:1600},
+    {cust:'Bannari Dyeworks', product:'Acetic Acid Glacial', master:5400, special:5200, from:'01 Apr 26', to:'31 Mar 27', by:'Murugan S', status:'Active', floor:5000},
+    {cust:'Senthil Processing Mills', product:'Caustic Soda Lye', master:3100, special:2950, from:'01 Jun 26', to:'31 Mar 27', by:'Karthik R', status:'Active', floor:2900},
+    {cust:'Sri Balaji Dyers', product:'Sodium Hypochlorite', master:1400, special:1280, from:'01 May 26', to:'31 Dec 26', by:'Karthik R', status:'Active', floor:1250},
+    {cust:'Amman Textile Chem', product:'Soda Ash Dense', master:2800, special:2720, from:'01 Apr 26', to:'31 Mar 27', by:'Murugan S', status:'Active', floor:2500},
+    {cust:'Nithya Processing', product:'Hydrogen Peroxide 50%', master:3600, special:3510, from:'01 Jun 26', to:'31 Mar 27', by:'Karthik R', status:'Active', floor:3300},
+  ];
+
+  // ---------- helpers ----------
+  fmtINR(n){
+    n = Math.round(n||0);
+    const neg = n<0; n=Math.abs(n);
+    let s=String(n), last3=s.slice(-3), rest=s.slice(0,-3);
+    if(rest) last3=','+last3;
+    rest=rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+    return (neg?'-':'')+'₹'+rest+last3;
+  }
+  fmtAbbr(n){
+    n=n||0;
+    if(n>=1e7) return '₹'+(n/1e7).toFixed(2).replace(/\.?0+$/,'')+'Cr';
+    if(n>=1e5) return '₹'+(n/1e5).toFixed(1).replace(/\.0$/,'')+'L';
+    return this.fmtINR(n);
+  }
+  go(view){ this.setState({view, paletteOpen:false}); }
+  showToast(msg){ this.setState({toast:msg}); clearTimeout(this._toast); this._toast=setTimeout(()=>this.setState({toast:''}),4500); }
+
+  moveDeal(id, stage){
+    if(!id) return;
+    this.setState(s=>({}));
+    this.deals = this.deals.map(d=> d.id===id ? {...d, stage, days: d.stage===stage? d.days : 0} : d);
+    this.forceUpdate();
+  }
+
+  componentDidMount(){
+    this._icons();
+    this._key = (e)=>{
+      if((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='k'){ e.preventDefault(); this.setState(s=>({paletteOpen:!s.paletteOpen, paletteQuery:''})); }
+      if(e.key==='Escape') this.setState({paletteOpen:false});
+    };
+    window.addEventListener('keydown', this._key);
+  }
+  componentDidUpdate(){ this._icons(); }
+  componentWillUnmount(){ window.removeEventListener('keydown', this._key); }
+  _icons(){ if(window.lucide) requestAnimationFrame(()=>window.lucide.createIcons()); }
+
+  // ---------- palette ----------
+  paletteItems(){
+    const pages = Object.entries(this.SCREEN_META).map(([id,m])=>({label:m[0], icon:m[1], kind:'Page', id}));
+    const custs = [...new Set(this.deals.map(d=>d.cust))].map(c=>({label:c, icon:'building-2', kind:'Customer', id:'customers'}));
+    return [...pages, ...custs];
+  }
+
+  renderVals(){
+    const st=this.state, ws=st.workspace, view=st.view;
+    const meta = this.SCREEN_META[view]||['—','circle'];
+
+    // workspace switcher
+    const workspaces = this.WORKSPACES.map(w=>{
+      const active = w.id===ws;
+      return {...w, onClick:()=>this.setState({workspace:w.id, view:w.view}),
+        style:`display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:9px 10px;border-radius:8px;cursor:pointer;border:1px solid ${active?'var(--g500)':'var(--border)'};background:${active?'var(--g500)':'var(--sunken)'};color:${active?'#fff':'var(--ts)'};transition:all .15s`};
+    });
+
+    // nav
+    const groups = (this.NAV[ws]||[]).map(g=>({
+      label:g.label,
+      items:g.items.map(it=>{
+        const active = it.id===view;
+        const badgeColor = it.badgeType==='danger'?'var(--danger)':'var(--warn)';
+        return {...it,
+          weight: active?600:450,
+          onClick:()=>this.go(it.id),
+          style:`position:relative;width:100%;display:flex;align-items:center;gap:11px;padding:8px 10px 8px 12px;border-radius:7px;border:none;cursor:pointer;background:${active?'var(--raised)':'transparent'};color:${active?'var(--tp)':'var(--ts)'};transition:background .12s`,
+          barStyle: active?'position:absolute;left:0;top:6px;bottom:6px;width:2px;border-radius:2px;background:var(--g500)':'display:none',
+          badgeStyle:`font-size:10px;font-weight:600;min-width:18px;text-align:center;border-radius:20px;padding:1px 6px;background:color-mix(in srgb, ${badgeColor} 16%, transparent);color:${badgeColor}`,
+        };
+      })
+    }));
+
+    // ---- pipeline ----
+    const byStage = {};
+    this.STAGES.forEach(s=>byStage[s]=[]);
+    this.deals.forEach(d=>byStage[d.stage].push(d));
+
+    const columns = this.STAGES.map((stage,idx)=>{
+      const cards = byStage[stage];
+      const total = cards.reduce((a,d)=>a+d.value,0);
+      const collected = stage==='Collected';
+      return {
+        stage, count:cards.length, totalStr:this.fmtAbbr(total),
+        dot: collected?'var(--g300)':'var(--border-strong)',
+        headColor: collected?'var(--g300)':'var(--tp)',
+        valColor: collected?'var(--g300)':'var(--ts)',
+        laneBg: collected?'var(--g-dim)':'transparent',
+        onDragOver:(e)=>e.preventDefault(),
+        onDrop:(e)=>{ e.preventDefault(); this.moveDeal(this._drag, stage); this._drag=null; },
+        cards: cards.map(d=>{
+          const p=this.people[d.owner]; const agent=p.type==='AGENT';
+          const stalled = d.days>14;
+          const daysColor = d.days>30?'var(--danger)':(d.days>14?'var(--warn)':'var(--tt)');
+          return {
+            ...d, valueStr:this.fmtAbbr(d.value), valColor: collected?'var(--g300)':'var(--tp)',
+            ownerInitials:p.ini, ownerColor:p.color, ownerBg:`color-mix(in srgb, ${p.color} 18%, transparent)`,
+            ownerType: agent?'AGENT':'IN-HOUSE',
+            progress: Math.round((idx/6)*100),
+            onDragStart:(e)=>{ this._drag=d.id; e.dataTransfer.effectAllowed='move'; },
+            onClick:()=>this.go('c360'),
+            style:`position:relative;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:13px 14px;cursor:grab;transition:border-color .15s,background .15s`,
+            daysStyle:`font-size:10px;font-weight:600;color:${daysColor};flex:none;white-space:nowrap`,
+            pulseStyle: stalled?`position:absolute;left:0;top:8px;bottom:8px;width:2px;border-radius:2px;background:${d.days>30?'var(--danger)':'var(--warn)'};animation:gr-pulse 2s ease-in-out infinite`:'display:none',
+            typeStyle: agent
+              ? 'font-size:9px;font-weight:600;letter-spacing:0.05em;color:var(--warn);background:var(--warn-dim);border-radius:4px;padding:2px 6px'
+              : 'font-size:9px;font-weight:600;letter-spacing:0.05em;color:var(--g300);background:var(--g-dim);border-radius:4px;padding:2px 6px',
+          };
+        })
+      };
+    });
+
+    // funnel
+    const totals = this.STAGES.map(s=>byStage[s].reduce((a,d)=>a+d.value,0));
+    const maxT = Math.max(...totals,1);
+    const funnel = this.STAGES.map((stage,i)=>{
+      const collected = stage==='Collected';
+      const conv = i>0 && totals[i-1]>0 ? Math.round((totals[i]/totals[i-1])*100)+'%' : '';
+      return {
+        stage, valueStr:this.fmtAbbr(totals[i]),
+        barH: Math.max(6, Math.round((totals[i]/maxT)*96)),
+        barBg: collected?'var(--g300)':`color-mix(in srgb, var(--g500) ${38+i*9}%, var(--sunken))`,
+        color: collected?'var(--g300)':'var(--tp)',
+        conv,
+      };
+    });
+
+    // palette
+    const q=(st.paletteQuery||'').toLowerCase();
+    const results = this.paletteItems().filter(r=>!q||r.label.toLowerCase().includes(q)).slice(0,8)
+      .map(r=>({...r, onClick:()=>this.go(r.id)}));
+
+    const av=(k)=>{const p=this.people[k]||{ini:'?',color:'#888',type:''};return{name:p.name,ini:p.ini,color:p.color,bg:`color-mix(in srgb, ${p.color} 18%, transparent)`,type:p.type};};
+    const statusStyle=(s)=>{const m={'Active':['var(--g300)','var(--g-dim)'],'On Hold':['var(--warn)','var(--warn-dim)'],'Limit Breached':['var(--danger)','var(--danger-dim)'],'New':['var(--info)','color-mix(in srgb,var(--info) 15%,transparent)'],'Pending':['var(--warn)','var(--warn-dim)']}[s]||['var(--ts)','var(--sunken)'];return `font-size:10px;font-weight:600;letter-spacing:0.03em;color:${m[0]};background:${m[1]};border-radius:5px;padding:2px 8px;white-space:nowrap`;};
+    const typePill=(agent)=> agent
+      ?'font-size:9px;font-weight:600;letter-spacing:0.05em;color:var(--warn);background:var(--warn-dim);border-radius:4px;padding:2px 6px'
+      :'font-size:9px;font-weight:600;letter-spacing:0.05em;color:var(--g300);background:var(--g-dim);border-radius:4px;padding:2px 6px';
+
+    // ---- CUSTOMERS ----
+    const custRows = this.customers.map(c=>{
+      const p=this.people[c.owner], agent=p.type==='AGENT';
+      const util = c.limit?Math.min(120,Math.round((c.out/c.limit)*100)):0;
+      const uc = util>90?'var(--danger)':(util>=70?'var(--warn)':'var(--g400)');
+      return {...c, outStr:this.fmtAbbr(c.out), overdueStr:c.overdue?this.fmtAbbr(c.overdue):'—', limitStr:this.fmtAbbr(c.limit),
+        util, utilW:Math.min(100,util), utilColor:uc, overdueColor:c.overdue?'var(--danger)':'var(--tt)',
+        ownerIni:p.ini, ownerColor:p.color, ownerBg:`color-mix(in srgb, ${p.color} 18%, transparent)`, ownerType:agent?'AGENT':'IN-HOUSE',
+        typeStyle:typePill(agent), statusStyle:statusStyle(c.status), onClick:()=>this.setState({view:'c360',c360code:c.code,c360tab:'commercial'})};
+    });
+
+    // ---- CUSTOMER 360 ----
+    const cc = this.customers.find(x=>x.code===st.c360code)||this.customers[3];
+    const ccp=this.people[cc.owner];
+    const ccAvail=cc.limit-cc.out, ccUtil=cc.limit?Math.round((cc.out/cc.limit)*100):0;
+    const ringColor = ccUtil>90?'var(--danger)':(ccUtil>=70?'var(--warn)':'var(--g400)');
+    const R=52, C=2*Math.PI*R;
+    const c360tabs=['Commercial','Price List','Visits','Ledger'].map(t=>{const id=t.toLowerCase().replace(' ','');return{label:t,id,active:st.c360tab===id,onClick:()=>this.setState({c360tab:id}),
+      style:`padding:10px 2px;font-size:13px;font-weight:${st.c360tab===id?600:450};color:${st.c360tab===id?'var(--tp)':'var(--ts)'};border:none;background:none;cursor:pointer;border-bottom:2px solid ${st.c360tab===id?'var(--g500)':'transparent'};margin-right:22px`};});
+    const ccPrices=this.priceLists.filter(p=>p.cust===cc.name).map(p=>{const d=Math.round(((p.special-p.master)/p.master)*1000)/10;return{...p,masterStr:this.fmtINR(p.master),specialStr:this.fmtINR(p.special),delta:(d>0?'+':'')+d+'%',deltaColor:d<0?'var(--danger)':'var(--g300)',deltaBg:d<0?'var(--danger-dim)':'var(--g-dim)'};});
+    const ccVisits=this.visits.filter(v=>v.cust===cc.name);
+    const ccVisitsT=ccVisits.map(v=>({...v, person:av(v.person)}));
+    const ledgerRows=[
+      {label:'Opening balance', billed:'—', collected:'—', bal:this.fmtAbbr(cc.out*0.6)},
+      {label:'GAR/INV/26-27/0142', billed:this.fmtAbbr(cc.out*0.28), collected:'—', bal:this.fmtAbbr(cc.out*0.75)},
+      {label:'Receipt RCP/0091', billed:'—', collected:this.fmtAbbr(cc.out*0.2), bal:this.fmtAbbr(cc.out*0.6)},
+      {label:'GAR/INV/26-27/0168', billed:this.fmtAbbr(cc.out*0.4), collected:'—', bal:this.fmtAbbr(cc.out*0.9)},
+      {label:'Receipt RCP/0104', billed:'—', collected:this.fmtAbbr(cc.out*0.15), bal:this.fmtAbbr(cc.out)},
+    ];
+
+    // ---- LEADS ----
+    const intColor={Hot:['var(--danger)','var(--danger-dim)'],Warm:['var(--warn)','var(--warn-dim)'],Cold:['var(--info)','color-mix(in srgb,var(--info) 15%,transparent)']};
+    const leadCards=this.leads.map(l=>{const p=av(l.metBy);const ic=intColor[l.interest];return{...l,person:p,intStyle:`font-size:10px;font-weight:600;color:${ic[0]};background:${ic[1]};border-radius:5px;padding:2px 8px`,onConvert:()=>this.setState({ncOpen:true,ncStep:0})};});
+
+    // ---- VISIT FEED ----
+    const outColor={Interested:['var(--g300)','var(--g-dim)'],'Needs Quote':['var(--info)','color-mix(in srgb,var(--info) 15%,transparent)'],Negotiating:['var(--warn)','var(--warn-dim)'],'Order Placed':['var(--g300)','var(--g-dim)'],'Not Interested':['var(--danger)','var(--danger-dim)'],Deferred:['var(--ts)','var(--sunken)']};
+    const typeColor={NEW:'var(--g300)',RECURRING:'var(--info)','FOLLOW-UP':'var(--warn)',CALL:'var(--ts)'};
+    const visitCards=this.visits.map(v=>{const p=av(v.person);const oc=outColor[v.outcome]||['var(--ts)','var(--sunken)'];const fo=v.followOwner?av(v.followOwner):null;return{...v,person:p,fo,
+      typePillStyle:`font-size:9px;font-weight:700;letter-spacing:0.06em;color:${typeColor[v.type]};border:1px solid color-mix(in srgb,${typeColor[v.type]} 40%,transparent);border-radius:4px;padding:2px 6px`,
+      outStyle:`font-size:11px;font-weight:600;color:${oc[0]};background:${oc[1]};border-radius:6px;padding:3px 10px`,
+      nameColor:v.isLead?'var(--info)':'var(--tp)', tag:v.isLead?'LEAD':'',
+    };});
+
+    // ---- FOLLOW-UPS ----
+    const fuBuckets=['Overdue','Today','This Week','Later'];
+    const fuHead={Overdue:'var(--danger)',Today:'var(--tp)','This Week':'var(--ts)',Later:'var(--tt)'};
+    const fuColumns=fuBuckets.map(b=>{const items=this.followups.filter(f=>f.bucket===b);return{bucket:b,count:items.length,headColor:fuHead[b],
+      cards:items.map(f=>{const p=av(f.owner);const od=b==='Overdue';return{...f,person:p,
+        style:`position:relative;background:var(--surface);border:1px solid ${od?'var(--danger)':'var(--border)'};border-left:${od?'2px solid var(--danger)':'1px solid var(--border)'};border-radius:10px;padding:13px 14px`,
+        pulseStyle:od?'position:absolute;left:0;top:8px;bottom:8px;width:2px;background:var(--danger);border-radius:2px;animation:gr-pulse 2s ease-in-out infinite':'display:none'};})};});
+    const fuOverdue=this.followups.filter(f=>f.bucket==='Overdue').length, fuToday=this.followups.filter(f=>f.bucket==='Today').length;
+
+    // ---- SALES TEAM ----
+    const inhouse=this.salesTeam.inhouse.map(m=>{const p=this.people[m.key];const att=Math.round((m.booked/m.target)*100);const cq=Math.round((m.collected/m.booked)*100);const over=att>=100;
+      return{...m,name:p.name,ini:p.ini,color:p.color,bg:`color-mix(in srgb, ${p.color} 18%, transparent)`,territory:'In-House',att,cq,over,
+        ringColor:over?'var(--gold)':'var(--g400)',ringDash:`${Math.min(100,att)/100*(2*Math.PI*30)} ${2*Math.PI*30}`,
+        bookedStr:this.fmtAbbr(m.booked),collectedStr:this.fmtAbbr(m.collected),outStr:this.fmtAbbr(m.out),targetStr:this.fmtAbbr(m.target)};});
+    const agents=this.salesTeam.agents.map(m=>{const p=this.people[m.key];const cq=Math.round((m.collected/m.booked)*100);
+      return{...m,name:p.name,ini:p.ini,color:p.color,bg:`color-mix(in srgb, ${p.color} 18%, transparent)`,cq,
+        bookedStr:this.fmtAbbr(m.booked),collectedStr:this.fmtAbbr(m.collected),outStr:this.fmtAbbr(m.out)};});
+    const leaderboard=[...this.salesTeam.inhouse,...this.salesTeam.agents].map(m=>({...m,name:this.people[m.key].name,ini:this.people[m.key].ini,color:this.people[m.key].color,type:this.people[m.key].type})).sort((a,b)=>b.collected-a.collected);
+    const lbMax=Math.max(...leaderboard.map(m=>m.collected));
+    const leaderRows=leaderboard.map((m,i)=>({...m,rank:i+1,collectedStr:this.fmtAbbr(m.collected),bookedStr:this.fmtAbbr(m.booked),barW:Math.round(m.collected/lbMax*100),bg:`color-mix(in srgb, ${m.color} 18%, transparent)`,typeStyle:typePill(m.type==='AGENT')}));
+
+    // ---- PRICE LISTS ----
+    const priceRows=this.priceLists.map(p=>{const d=Math.round(((p.special-p.master)/p.master)*1000)/10;const below=p.special<p.floor;return{...p,masterStr:this.fmtINR(p.master),specialStr:this.fmtINR(p.special),floorStr:this.fmtINR(p.floor),delta:(d>0?'+':'')+d+'%',deltaColor:d<0?'var(--danger)':'var(--g300)',below,rowStyle:below?'background:var(--danger-dim)':'',statusStyle:statusStyle(p.status)};});
+
+    // ---- OVERVIEW ----
+    const collS=[42,45,41,48,52,49,55,58,54,60,63,61,66], billS=[55,58,54,62,66,63,70,73,69,76,79,77,82], bookS=[60,64,59,68,72,69,77,80,75,83,86,84,90];
+    const cw=760, chh=200, wk=collS.length, mx=Math.max(...bookS);
+    const PX=i=>Math.round(i/(wk-1)*cw), PY=v=>Math.round(chh-(v/mx)*(chh-12));
+    const line=a=>a.map((v,i)=>`${i?'L':'M'}${PX(i)} ${PY(v)}`).join(' ');
+    const areaP=a=>`M0 ${chh} `+a.map((v,i)=>`L${PX(i)} ${PY(v)}`).join(' ')+` L${cw} ${chh} Z`;
+    const gapP=billS.map((v,i)=>`${PX(i)} ${PY(v)}`).join(' L')+' L'+collS.map((v,i)=>`${PX(wk-1-i)} ${PY(collS[wk-1-i])}`).join(' L');
+    const totalOut=this.customers.reduce((a,c)=>a+c.out,0);
+    const spark=(a,w,h)=>{const m=Math.max(...a);return a.map((v,i)=>`${i?'L':'M'}${Math.round(i/(a.length-1)*w)} ${Math.round(h-(v/m)*h)}`).join(' ');};
+    const kpis=[
+      {label:'Sales Booked · MTD', value:'₹1.86Cr', delta:'▲ 12.4%', dc:'var(--g300)', spark:spark([40,44,42,48,52,50,58],120,30), sc:'var(--g500)', glow:false},
+      {label:'Billed · MTD', value:'₹1.64Cr', delta:'▲ 8.1%', dc:'var(--g300)', spark:spark([38,40,39,44,47,45,52],120,30), sc:'var(--g500)', glow:false},
+      {label:'Collected · MTD', value:'₹1.21Cr', delta:'▲ 5.6%', dc:'var(--g300)', spark:spark([30,32,31,36,38,37,42],120,30), sc:'var(--g300)', glow:true},
+      {label:'Outstanding Receivables', value:this.fmtAbbr(totalOut), delta:'▲ 3.2%', dc:'var(--danger)', spark:spark([48,50,52,51,54,56,58],120,30), sc:'var(--danger)', glow:false},
+      {label:'Pending Approvals', value:'7', delta:'3 over 24h', dc:'var(--warn)', spark:'', sc:'', glow:false},
+      {label:'Target Achievement', value:'82%', delta:'▲ 4.0%', dc:'var(--g300)', spark:spark([70,72,74,76,78,80,82],120,30), sc:'var(--g500)', glow:false},
+    ];
+    const ageing=[{label:'0–15 days', amt:totalOut*0.42, color:'var(--g500)'},{label:'16–30 days', amt:totalOut*0.28, color:'var(--g600)'},{label:'31–60 days', amt:totalOut*0.19, color:'var(--warn)'},{label:'60+ days', amt:totalOut*0.11, color:'var(--danger)'}];
+    const ageTotal=ageing.reduce((a,x)=>a+x.amt,0);
+    const ageBars=ageing.map(a=>({...a,amtStr:this.fmtAbbr(a.amt),w:Math.round(a.amt/ageTotal*100)}));
+    const inbox=[
+      {dot:'var(--danger)',text:'3 follow-ups overdue',sub:'Sakthi, Lakshmi, Sri Balaji'},
+      {dot:'var(--danger)',text:'₹18.6L in invoices past due',sub:'across 6 customers'},
+      {dot:'var(--warn)',text:'3 approvals waiting > 24h',sub:'2 price variance · 1 credit breach'},
+      {dot:'var(--warn)',text:'4 stock items near expiry',sub:'H₂O₂ 50% batch GAR/B/2601/0442'},
+      {dot:'var(--info)',text:'2 items below reorder level',sub:'Soda Ash Dense, Citric Acid'},
+    ];
+    const topCust=[...this.customers].sort((a,b)=>b.out-a.out).slice(0,5).map(c=>({name:c.name,val:this.fmtAbbr(c.out)}));
+    const topProd=[['Sodium Hydroxide Flakes (98%)','₹34.2L'],['Hydrogen Peroxide 50%','₹28.6L'],['Caustic Soda Lye','₹21.4L'],['Soda Ash Dense','₹18.9L'],['Acetic Acid Glacial','₹14.2L']].map(p=>({name:p[0],val:p[1]}));
+
+    const screens = {
+      isCustomers:view==='customers', custRows, custCount:this.customers.length,
+      isC360:view==='c360', cc:{...cc, owner:ccp.name, ownerIni:ccp.ini, ownerColor:ccp.color, ownerBg:`color-mix(in srgb, ${ccp.color} 18%, transparent)`, ownerType:ccp.type==='AGENT'?'AGENT':'IN-HOUSE'},
+      ccLimitStr:this.fmtAbbr(cc.limit), ccOutStr:this.fmtAbbr(cc.out), ccAvailStr:this.fmtAbbr(ccAvail), ccOverStr:cc.overdue?this.fmtAbbr(cc.overdue):'₹0',
+      ccUtil, ccUtilW:Math.min(100,ccUtil), ringColor, ringR:R, ringC:C, ringDash:`${Math.min(100,ccUtil)/100*C} ${C}`, ccStatusStyle:statusStyle(cc.status),
+      c360tabs, c360tab:st.c360tab, ccPrices, ccVisitsT, ledgerRows,
+      isCommercial:st.c360tab==='commercial', isPricelistTab:st.c360tab==='pricelist', isVisitsTab:st.c360tab==='visits', isLedgerTab:st.c360tab==='ledger',
+      backToCustomers:()=>this.setState({view:'customers'}),
+      custFilters:['Owner: All','Overdue only','Limit breached','City: All'],
+      visitFilters:['New visits','Recurring','Needs quote','This week'],
+      isLeads:view==='leads', leadCards, leadCount:this.leads.length,
+      isVisits:view==='visits', visitCards, visitsWeek:this.visits.length, unassigned:this.visits.filter(v=>v.followOwner&&['karthik'].includes(v.followOwner)).length,
+      isFollowups:view==='followups', fuColumns, fuOverdue, fuToday,
+      isTeam:view==='team', inhouse, agents, leaderRows,
+      isPricelists:view==='pricelists', priceRows,
+      isOverview:view==='overview', kpis, chartBooked:line(bookS), chartBilled:line(billS), chartCollected:line(collS), chartCollArea:areaP(collS), chartGap:gapP, ageBars, inbox, topCust, topProd,
+      leaderMini:leaderRows,
+      newCustomer:()=>this.setState({ncOpen:true,ncStep:0}),
+    };
+    const openInvs=[{no:'GAR/INV/26-27/0169',date:'02 May 26',out:220000},{no:'GAR/INV/26-27/0176',date:'18 May 26',out:180000},{no:'GAR/INV/26-27/0184',date:'06 Jun 26',out:240000}];
+    const rpOpenTotal=openInvs.reduce((a,i)=>a+i.out,0);
+    let remain=parseFloat(String(st.rpAmount||'').replace(/[^0-9.]/g,''))||0;
+    const rpAlloc=openInvs.map(iv=>{const a=Math.min(remain,iv.out);remain-=a;return{...iv,outStr:this.fmtINR(iv.out),allocStr:this.fmtINR(a),pct:iv.out?Math.round(a/iv.out*100):0,allocColor:a>=iv.out?'var(--g300)':(a>0?'var(--warn)':'var(--tt)')};});
+
+    const isBuilt = this.BUILT.includes(view);
+
+    return {
+      theme:st.theme, themeIcon: st.theme==='dark'?'sun':'moon',
+      toggleTheme:()=>this.setState(s=>({theme:s.theme==='dark'?'light':'dark'})),
+      workspaces, navGroups:groups, workspaceLabel:(this.WORKSPACES.find(w=>w.id===ws)||{}).label,
+      screenTitle:meta[0], placeholderIcon:meta[1],
+      isPipeline: view==='pipeline',
+      isPlaceholder: !isBuilt,
+      ...screens,
+      columns, funnel,
+      openPalette:()=>this.setState({paletteOpen:true, paletteQuery:''}),
+      closePalette:()=>this.setState({paletteOpen:false}),
+      stop:(e)=>e.stopPropagation(),
+      paletteOpen:st.paletteOpen, paletteQuery:st.paletteQuery,
+      onPaletteInput:(e)=>this.setState({paletteQuery:e.target.value}),
+      paletteResults:results,
+      // ---- New Customer modal ----
+      ncOpen:st.ncOpen, ncStep:st.ncStep,
+      ncSteps:['KYC','Commercial','Documents','Review'].map((l,i)=>({label:l, num:i+1,
+        dotStyle:`width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex:none;${i<=st.ncStep?'background:var(--g500);color:#fff':'background:var(--sunken);color:var(--tt);border:1px solid var(--border)'}`,
+        labelStyle:`font-size:12px;font-weight:${i===st.ncStep?600:450};color:${i===st.ncStep?'var(--tp)':'var(--tt)'}`})),
+      ncStep0:st.ncStep===0, ncStep1:st.ncStep===1, ncStep2:st.ncStep===2, ncStep3:st.ncStep===3,
+      ncNext:()=>this.setState(s=>({ncStep:Math.min(3,s.ncStep+1)})),
+      ncBack:()=>this.setState(s=>({ncStep:Math.max(0,s.ncStep-1)})),
+      ncClose:()=>this.setState({ncOpen:false}),
+      ncSubmit:()=>{this.setState({ncOpen:false}); this.showToast('Approval request created for “Rathna Textiles”. Murugan S (owner) notified.');},
+      // ---- Record Payment modal ----
+      rpOpen:st.rpOpen, rpAmount:st.rpAmount, rpAlloc, rpOpenTotalStr:this.fmtINR(rpOpenTotal),
+      openRP:()=>this.setState({rpOpen:true, rpAmount:''}),
+      rpClose:()=>this.setState({rpOpen:false}),
+      onRpAmount:(e)=>this.setState({rpAmount:e.target.value}),
+      rpSave:()=>{this.setState({rpOpen:false, rpAmount:''}); this.showToast('₹2,40,000 recorded against GAR/INV/26-27/0184. Rajesh K. (owner) notified.');},
+      // ---- toast ----
+      toast:st.toast,
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,413 @@
+<section class="gr-content">
+    <div class="gr-between" style="align-items:flex-start;margin-bottom:8px">
+        <div>
+            <div class="gr-row" style="gap:8px;margin-bottom:6px">
+                <span class="gr-mono gr-quiet">{{ $customer->customer_code }}</span>
+                <span class="gr-pill">{{ $customer->status?->value }}</span>
+            </div>
+            <h1 class="gr-heading">{{ $customer->name }}</h1>
+            <p class="gr-subheading">{{ $customer->city }} · {{ $customer->gstin ?: 'No GSTIN' }} · Owner {{ $customer->owner?->name }}</p>
+        </div>
+        <div class="gr-row" style="gap:8px;flex-wrap:wrap">
+            <a href="{{ route('crm.customers') }}" class="gr-btn">All customers</a>
+            @can('create', App\Models\Visit::class)
+                <button type="button" class="gr-btn primary" onclick="Livewire.dispatch('open-log-visit', { customerId: {{ $customer->id }} })">Log visit</button>
+            @endcan
+        </div>
+    </div>
+
+    @if ($flash)
+        <div class="gr-flash">{{ $flash }}</div>
+    @endif
+
+    <div class="gr-tabs" style="flex-wrap:wrap">
+        @foreach ([
+            'profile' => 'Profile',
+            'commercial' => 'Commercial',
+            'prices' => 'Price List',
+            'orders' => 'Orders',
+            'invoices' => 'Invoices',
+            'payments' => 'Payments',
+            'ledger' => 'Ledger',
+            'visits' => 'Visits',
+            'documents' => 'Documents',
+            'audit' => 'Audit',
+        ] as $key => $label)
+            <button type="button" class="gr-tab {{ $tab === $key ? 'active' : '' }}" wire:click="setTab('{{ $key }}')">{{ $label }}</button>
+        @endforeach
+    </div>
+
+    @if ($tab === 'profile')
+        <div class="gr-grid-2-1">
+            <div class="gr-card" style="display:grid;gap:10px">
+                <div class="gr-kpi-label">Profile</div>
+                <div><span class="gr-quiet">Address</span><div>{{ $customer->address }}</div></div>
+                <div class="gr-row" style="flex-wrap:wrap">
+                    <div><span class="gr-quiet">Contact</span><div>{{ $customer->contact_name }}</div></div>
+                    <div><span class="gr-quiet">Phone</span><div>{{ $customer->phone }}</div></div>
+                    <div><span class="gr-quiet">Email</span><div>{{ $customer->email ?: '—' }}</div></div>
+                </div>
+                <div class="gr-row" style="flex-wrap:wrap">
+                    <div><span class="gr-quiet">PAN</span><div class="gr-mono">{{ $customer->pan ?: '—' }}</div></div>
+                    <div><span class="gr-quiet">MSME</span><div>{{ $customer->msme_no ?: '—' }}</div></div>
+                    <div><span class="gr-quiet">State</span><div>{{ $customer->state_code }}</div></div>
+                </div>
+            </div>
+            <div class="gr-card">
+                <div class="gr-kpi-label">Bank</div>
+                <div style="margin-top:10px;font-size:13px">
+                    <div>{{ $customer->bank_details['bank_name'] ?? '—' }}</div>
+                    <div class="gr-mono">{{ $customer->bank_details['account_no'] ?? '' }}</div>
+                    <div class="gr-muted">{{ $customer->bank_details['ifsc'] ?? '' }}</div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($tab === 'commercial')
+        <div class="gr-card">
+            <div class="gr-between" style="margin-bottom:14px">
+                <div class="gr-kpi-label">Commercial terms</div>
+                @can('update', $customer)
+                    <button type="button" class="gr-btn" wire:click="openCreditModal">Request credit change</button>
+                @endcan
+            </div>
+            <div class="gr-grid-3">
+                <div><div class="gr-kpi-label">Credit limit</div><div class="gr-kpi-value" style="font-size:24px">{{ format_inr($customer->credit_limit) }}</div></div>
+                <div><div class="gr-kpi-label">Credit period</div><div class="gr-kpi-value" style="font-size:24px">{{ $customer->credit_period_days }}d</div></div>
+                <div><div class="gr-kpi-label">Payment term</div><div class="gr-kpi-value" style="font-size:18px">{{ $customer->paymentTerm?->label }}</div></div>
+            </div>
+            <p class="gr-muted" style="font-size:12px;margin:14px 0 0">Editing credit limit/period creates a CREDIT_PERIOD approval — it does not save directly.</p>
+        </div>
+    @endif
+
+    @if ($tab === 'prices')
+        <div class="gr-between" style="margin-bottom:12px">
+            <div class="gr-kpi-label">Special rates</div>
+            @can('update', $customer)
+                <button type="button" class="gr-btn primary" wire:click="openRateModal">+ Special Rate</button>
+            @endcan
+        </div>
+        <div class="gr-grid-3">
+            @forelse ($prices as $price)
+                @php $belowFloor = (float) $price->special_rate < (float) ($price->product?->floor_price ?? 0); @endphp
+                <article class="gr-card {{ $belowFloor ? 'escalated' : '' }}" style="{{ $belowFloor ? 'border-color:rgba(220,90,90,.45)' : '' }}">
+                    <div class="gr-between">
+                        <span class="gr-pill">{{ $price->status?->value }}</span>
+                        @if ($belowFloor)
+                            <span class="gr-pill danger">Below floor</span>
+                        @endif
+                    </div>
+                    <div style="font-weight:700;margin-top:10px">{{ $price->product?->name }}</div>
+                    <div class="gr-quiet gr-mono" style="font-size:11px">{{ $price->product?->item_code }}</div>
+                    <div class="gr-kpi-value" style="font-size:22px;margin-top:10px">{{ format_inr($price->special_rate) }}</div>
+                    <div class="gr-muted" style="font-size:11px">Std {{ format_inr($price->product?->standard_price) }} · Floor {{ format_inr($price->product?->floor_price) }}</div>
+                    <div class="gr-quiet" style="font-size:11px;margin-top:8px">
+                        {{ $price->valid_from?->format('d M Y') }} → {{ $price->valid_to?->format('d M Y') ?? 'open' }}
+                    </div>
+                </article>
+            @empty
+                <div class="gr-card gr-muted" style="grid-column:1/-1">No special rates yet.</div>
+            @endforelse
+        </div>
+        @if ($prices instanceof \Illuminate\Pagination\LengthAwarePaginator)
+            <x-data-table-pagination :paginator="$prices" />
+        @endif
+    @endif
+
+    @if ($tab === 'orders')
+        <div class="gr-between" style="margin-bottom:12px">
+            <div class="gr-kpi-label">Orders</div>
+            @can('create', App\Models\SalesOrder::class)
+                <a href="{{ route('ops.orders.create', ['customer' => $customer->id]) }}" class="gr-btn primary">+ New Order</a>
+            @endcan
+        </div>
+        <div class="gr-table-wrap">
+            <table class="gr-table">
+                <thead>
+                    <tr>
+                        <th>SO #</th>
+                        <th>Date</th>
+                        <th>Progress</th>
+                        <th>Status</th>
+                        <th>Total</th>
+                        <th>Owner</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($orders as $order)
+                        <tr>
+                            <td class="gr-mono"><a href="{{ route('ops.orders.show', $order) }}" style="color:var(--green-light)">{{ $order->so_number }}</a></td>
+                            <td>{{ $order->order_date?->format('d M Y') }}</td>
+                            <td><x-order-stepper :order="$order" /></td>
+                            <td><span class="gr-pill {{ $order->status === \App\Enums\SalesOrderStatus::PENDING_APPROVAL ? 'warn' : ($order->status === \App\Enums\SalesOrderStatus::CANCELLED ? 'danger' : '') }}">{{ $order->status?->value }}</span></td>
+                            <td class="gr-mono">{{ format_inr($order->grand_total) }}</td>
+                            <td>{{ $order->owner?->name }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" class="gr-muted">No orders for this customer.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if ($orders instanceof \Illuminate\Pagination\LengthAwarePaginator)
+            <x-data-table-pagination :paginator="$orders" />
+        @endif
+    @endif
+
+    @if ($tab === 'invoices')
+        <div class="gr-kpi-label" style="margin-bottom:12px">Invoices</div>
+        <div class="gr-table-wrap">
+            <table class="gr-table">
+                <thead>
+                    <tr>
+                        <th>Number</th>
+                        <th>Date</th>
+                        <th>Due</th>
+                        <th>Total</th>
+                        <th>Progress</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($invoices as $invoice)
+                        @php $pct = $invoice->paymentProgressPct(); @endphp
+                        <tr>
+                            <td class="gr-mono"><a href="{{ route('ops.invoices.show', $invoice) }}" style="color:var(--green-light)">{{ $invoice->invoice_number }}</a></td>
+                            <td>{{ $invoice->invoice_date?->format('d M Y') }}</td>
+                            <td class="gr-mono {{ $invoice->is_overdue ? 'gr-negative' : '' }}">{{ $invoice->due_date?->format('d M Y') }}</td>
+                            <td class="gr-mono">{{ format_inr($invoice->grand_total) }}</td>
+                            <td style="min-width:100px">
+                                <div class="gr-progress" style="height:6px"><span style="width:{{ $pct }}%"></span></div>
+                            </td>
+                            <td><span class="gr-pill {{ $invoice->display_status === \App\Enums\InvoiceStatus::OVERDUE ? 'danger' : ($invoice->display_status === \App\Enums\InvoiceStatus::PAID ? '' : 'warn') }}">{{ $invoice->display_status->value }}</span></td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" class="gr-muted">No invoices for this customer.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if ($invoices instanceof \Illuminate\Pagination\LengthAwarePaginator)
+            <x-data-table-pagination :paginator="$invoices" />
+        @endif
+    @endif
+
+    @if ($tab === 'payments')
+        <div class="gr-kpi-label" style="margin-bottom:12px">Payments</div>
+        <div class="gr-table-wrap">
+            <table class="gr-table">
+                <thead>
+                    <tr>
+                        <th>Receipt</th>
+                        <th>Date</th>
+                        <th>Mode</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                        <th>By</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($payments as $r)
+                        <tr>
+                            <td class="gr-mono">{{ $r->receipt_number }}</td>
+                            <td>{{ $r->receipt_date?->format('d M Y') }}</td>
+                            <td><span class="gr-pill info">{{ $r->mode?->value }}</span></td>
+                            <td class="gr-mono">{{ format_inr($r->amount) }}</td>
+                            <td><span class="gr-pill {{ $r->status === \App\Enums\PaymentReceiptStatus::BOUNCED ? 'danger' : ($r->status === \App\Enums\PaymentReceiptStatus::PENDING_PDC ? 'warn' : '') }}">{{ $r->status?->value }}</span></td>
+                            <td>{{ $r->recordedBy?->name }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" class="gr-muted">No receipts for this customer.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if ($payments instanceof \Illuminate\Pagination\LengthAwarePaginator)
+            <x-data-table-pagination :paginator="$payments" />
+        @endif
+        @if ($customer->bounced_count > 0)
+            <p class="gr-muted" style="font-size:12px;margin-top:10px">Bounced cheques on record: <strong class="gr-negative">{{ $customer->bounced_count }}</strong></p>
+        @endif
+    @endif
+
+    @if ($tab === 'ledger')
+        <div class="gr-between" style="margin-bottom:12px">
+            <div class="gr-kpi-label">Ledger</div>
+            <button type="button" class="gr-btn" wire:click="exportLedgerCsv">Export CSV</button>
+        </div>
+        <div class="gr-table-wrap">
+            <table class="gr-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Type</th>
+                        <th>Reference</th>
+                        <th>Debit</th>
+                        <th>Credit</th>
+                        <th>Balance</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($ledger as $row)
+                        <tr>
+                            <td class="gr-mono">{{ $row['date'] ? \Illuminate\Support\Carbon::parse($row['date'])->format('d M Y') : '—' }}</td>
+                            <td><span class="gr-pill">{{ $row['type'] }}</span></td>
+                            <td class="gr-mono" style="font-size:12px">{{ $row['ref'] }}</td>
+                            <td class="gr-mono">{{ $row['debit'] > 0 ? format_inr($row['debit']) : '—' }}</td>
+                            <td class="gr-mono">{{ $row['credit'] > 0 ? format_inr($row['credit']) : '—' }}</td>
+                            <td class="gr-mono" style="font-weight:600">{{ format_inr($row['balance']) }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" class="gr-muted">No ledger activity.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    @if ($tab === 'visits')
+        <div class="gr-table-wrap">
+            <table class="gr-table">
+                <thead>
+                    <tr>
+                        <th>When</th>
+                        <th>By</th>
+                        <th>Type</th>
+                        <th>Outcome</th>
+                        <th>Response</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($visits as $visit)
+                        <tr>
+                            <td class="gr-muted">{{ $visit->visit_date?->timezone('Asia/Kolkata')->format('d M Y H:i') }}</td>
+                            <td>{{ $visit->by?->name }}</td>
+                            <td><span class="gr-pill info">{{ $visit->visit_type?->value }}</span></td>
+                            <td>{{ $visit->outcome?->value }}</td>
+                            <td>{{ \Illuminate\Support\Str::limit($visit->customer_response, 80) }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5" class="gr-muted">No visits yet.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if ($visits instanceof \Illuminate\Pagination\LengthAwarePaginator)
+            <x-data-table-pagination :paginator="$visits" />
+        @endif
+    @endif
+
+    @if ($tab === 'documents')
+        <div class="gr-grid-3">
+            @foreach (['gst_cert' => 'GST certificate', 'pan' => 'PAN', 'cheque_leaf' => 'Cheque leaf'] as $key => $label)
+                <div class="gr-card">
+                    <div class="gr-kpi-label">{{ $label }}</div>
+                    @if ($docs[$key] ?? null)
+                        <a href="{{ $docs[$key]->getUrl() }}" target="_blank" class="gr-btn" style="margin-top:12px">Open file</a>
+                        <div class="gr-quiet" style="font-size:11px;margin-top:8px">{{ $docs[$key]->file_name }}</div>
+                    @else
+                        <p class="gr-muted" style="margin:12px 0 0;font-size:13px">Not uploaded</p>
+                    @endif
+                </div>
+            @endforeach
+        </div>
+    @endif
+
+    @if ($tab === 'audit')
+        <div class="gr-table-wrap">
+            <table class="gr-table">
+                <thead>
+                    <tr>
+                        <th>When</th>
+                        <th>User</th>
+                        <th>Action</th>
+                        <th>Entity</th>
+                        <th>Diff</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($audits as $log)
+                        <tr>
+                            <td class="gr-muted">{{ $log->created_at?->timezone('Asia/Kolkata')->format('d M Y H:i') }}</td>
+                            <td>{{ $log->user?->name ?? 'System' }}</td>
+                            <td><span class="gr-pill">{{ $log->action }}</span></td>
+                            <td class="gr-mono" style="font-size:11px">{{ class_basename($log->entity_type) }}#{{ $log->entity_id }}</td>
+                            <td style="font-size:11px">
+                                @foreach (collect(array_unique(array_merge(array_keys($log->before ?? []), array_keys($log->after ?? []))))->take(5) as $key)
+                                    <div>{{ $key }}: <span class="gr-negative">{{ is_scalar($log->before[$key] ?? null) ? ($log->before[$key] ?? '∅') : '…' }}</span> → <span class="gr-positive">{{ is_scalar($log->after[$key] ?? null) ? ($log->after[$key] ?? '∅') : '…' }}</span></div>
+                                @endforeach
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5" class="gr-muted">No audit entries.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if ($audits instanceof \Illuminate\Pagination\LengthAwarePaginator)
+            <x-data-table-pagination :paginator="$audits" />
+        @endif
+    @endif
+</section>
+
+@if ($showCreditModal)
+    <div class="gr-modal-backdrop" wire:click.self="$set('showCreditModal', false)">
+        <div class="gr-modal">
+            <div class="gr-modal-head">
+                <strong>Request credit change</strong>
+                <button type="button" class="gr-icon-btn" wire:click="$set('showCreditModal', false)"><i data-lucide="x"></i></button>
+            </div>
+            <div class="gr-modal-body" style="display:grid;gap:12px">
+                <div class="gr-risk-strip">This submits a CREDIT_PERIOD approval. Values are not written until approved.</div>
+                <div><label class="gr-label">Credit limit</label><input class="gr-input" type="number" step="0.01" wire:model="creditForm.credit_limit"></div>
+                <div><label class="gr-label">Credit period (days)</label><input class="gr-input" type="number" wire:model="creditForm.credit_period_days"></div>
+                <div>
+                    <label class="gr-label">Payment term</label>
+                    <select class="gr-input" wire:model="creditForm.payment_term_id">
+                        @foreach ($terms as $term)
+                            <option value="{{ $term->id }}">{{ $term->label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div><label class="gr-label">Note</label><textarea class="gr-input" wire:model="creditForm.note"></textarea></div>
+            </div>
+            <div class="gr-modal-foot">
+                <button type="button" class="gr-btn" wire:click="$set('showCreditModal', false)">Cancel</button>
+                <button type="button" class="gr-btn primary" wire:click="submitCreditChange">Submit for approval</button>
+            </div>
+        </div>
+    </div>
+@endif
+
+@if ($showRateModal)
+    <div class="gr-modal-backdrop" wire:click.self="$set('showRateModal', false)">
+        <div class="gr-modal">
+            <div class="gr-modal-head">
+                <strong>Special rate</strong>
+                <button type="button" class="gr-icon-btn" wire:click="$set('showRateModal', false)"><i data-lucide="x"></i></button>
+            </div>
+            <div class="gr-modal-body" style="display:grid;gap:12px">
+                <div>
+                    <label class="gr-label">Product</label>
+                    <select class="gr-input" wire:model="rateForm.product_id">
+                        <option value="">Select…</option>
+                        @foreach ($products as $product)
+                            <option value="{{ $product->id }}">{{ $product->item_code }} — {{ $product->name }} (floor {{ format_inr($product->floor_price) }})</option>
+                        @endforeach
+                    </select>
+                    @error('product_id') <div class="gr-error">{{ $message }}</div> @enderror
+                </div>
+                <div><label class="gr-label">Special rate</label><input class="gr-input" type="number" step="0.01" wire:model="rateForm.special_rate">@error('special_rate') <div class="gr-error">{{ $message }}</div> @enderror</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                    <div><label class="gr-label">Valid from</label><input class="gr-input" type="date" wire:model="rateForm.valid_from"></div>
+                    <div><label class="gr-label">Valid to</label><input class="gr-input" type="date" wire:model="rateForm.valid_to"></div>
+                </div>
+            </div>
+            <div class="gr-modal-foot">
+                <button type="button" class="gr-btn" wire:click="$set('showRateModal', false)">Cancel</button>
+                <button type="button" class="gr-btn primary" wire:click="submitSpecialRate">Submit for approval</button>
+            </div>
+        </div>
+    </div>
+@endif
