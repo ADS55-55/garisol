@@ -4,6 +4,7 @@ import Alpine from 'alpinejs';
 import Chart from 'chart.js/auto';
 import {
     Activity,
+    ArrowLeft,
     ArrowRight,
     BadgeCheck,
     Banknote,
@@ -12,6 +13,7 @@ import {
     Boxes,
     Building2,
     CalendarDays,
+    CircleDot,
     Command,
     Contact,
     createIcons,
@@ -19,9 +21,13 @@ import {
     FileMinus2,
     FileText,
     KanbanSquare,
+    Layers,
     LayoutDashboard,
+    Loader2,
     LogOut,
+    MapPin,
     Menu,
+    MessageCircle,
     Moon,
     Package,
     PackageMinus,
@@ -40,13 +46,16 @@ import {
     Target,
     Truck,
     UserCog,
+    UserPlus,
     Users,
     WalletCards,
     X,
+    XCircle,
 } from 'lucide';
 
 const icons = {
     Activity,
+    ArrowLeft,
     ArrowRight,
     BadgeCheck,
     Banknote,
@@ -55,15 +64,20 @@ const icons = {
     Boxes,
     Building2,
     CalendarDays,
+    CircleDot,
     Command,
     Contact,
     Database,
     FileMinus2,
     FileText,
     KanbanSquare,
+    Layers,
     LayoutDashboard,
+    Loader2,
     LogOut,
+    MapPin,
     Menu,
+    MessageCircle,
     Moon,
     Package,
     PackageMinus,
@@ -82,9 +96,11 @@ const icons = {
     Target,
     Truck,
     UserCog,
+    UserPlus,
     Users,
     WalletCards,
     X,
+    XCircle,
 };
 
 window.Alpine = Alpine;
@@ -115,12 +131,28 @@ Alpine.data('grChart', (config) => ({
     },
 }));
 
-Alpine.start();
-window.refreshIcons();
+// Livewire 3 starts Alpine. Calling Alpine.start() here breaks wire:click.
+document.addEventListener('livewire:init', () => {
+    window.refreshIcons();
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (!window.Livewire) {
+        Alpine.start();
+    }
+    window.refreshIcons();
+});
 
 const iconObserver = new MutationObserver(() => {
     if (document.querySelector('i[data-lucide]')) {
         window.refreshIcons();
     }
 });
-iconObserver.observe(document.body, { childList: true, subtree: true });
+
+if (document.body) {
+    iconObserver.observe(document.body, { childList: true, subtree: true });
+} else {
+    document.addEventListener('DOMContentLoaded', () => {
+        iconObserver.observe(document.body, { childList: true, subtree: true });
+    });
+}

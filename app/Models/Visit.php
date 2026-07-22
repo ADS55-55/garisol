@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\FollowUpType;
 use App\Enums\VisitOutcome;
 use App\Enums\VisitType;
 use App\Models\Concerns\ScopedToOwner;
@@ -18,6 +19,7 @@ class Visit extends BusinessModel implements HasMedia
         return [
             'visit_type' => VisitType::class,
             'outcome' => VisitOutcome::class,
+            'follow_up_type' => FollowUpType::class,
             'visit_date' => 'datetime',
             'products_discussed' => 'array',
             'next_action_date' => 'date',

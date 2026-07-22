@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ShellController;
+use App\Livewire\Admin\MastersPage;
+use App\Livewire\Admin\UsersPage;
 use App\Livewire\Command\ApprovalsPage;
 use App\Livewire\Command\OverviewPage;
 use App\Livewire\Command\PerformanceBoardPage;
@@ -33,12 +35,16 @@ use App\Livewire\Ops\ReceiptsPage;
 use App\Livewire\Ops\ReceivablesPage;
 use App\Livewire\Portal\PortalCustomerShow;
 use App\Livewire\Portal\PortalCustomersPage;
+use App\Livewire\Portal\PortalFollowUpsPage;
 use App\Livewire\Portal\PortalHomePage;
+use App\Livewire\Portal\PortalMeetNewPage;
+use App\Livewire\Portal\PortalMeetVisitPage;
 use App\Livewire\Portal\PortalNotificationsPage;
 use App\Livewire\Portal\PortalOrderCreate;
 use App\Livewire\Portal\PortalOrderShow;
 use App\Livewire\Portal\PortalOrdersPage;
 use App\Livewire\Portal\PortalTargetsPage;
+use App\Livewire\Portal\PortalTodayPage;
 use App\Livewire\Portal\PortalVisitsPage;
 use App\Http\Controllers\Ops\DeliveryChallanController;
 use App\Http\Controllers\Ops\TaxInvoicePrintController;
@@ -53,6 +59,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', function () {
         return redirect()->route(Navigation::homeRoute(auth()->user()));
     })->name('dashboard');
+
+    Route::get('/masters', MastersPage::class)->name('admin.masters');
+    Route::get('/users', UsersPage::class)->name('admin.users');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
@@ -149,13 +158,22 @@ Route::middleware(['auth'])->group(function () {
     });
 
     Route::prefix('portal')->name('portal.')->middleware('portal')->group(function () {
-        Route::get('/', PortalHomePage::class)->name('home');
+        Route::get('/', PortalTodayPage::class)->name('today');
+        Route::get('/dashboard', PortalHomePage::class)->name('home');
+        Route::get('/meet-new', PortalMeetNewPage::class)
+            ->middleware('permission:customers.create')->name('meet-new');
+        Route::get('/meet/{lead}/visit', PortalMeetVisitPage::class)
+            ->middleware('permission:visits.create')->name('meet.visit');
+        Route::get('/onboarding/{lead}', OnboardingWizard::class)
+            ->middleware('permission:customers.create')->name('onboarding');
         Route::get('/customers', PortalCustomersPage::class)
             ->middleware('permission:customers.view')->name('customers');
         Route::get('/customers/{customer}', PortalCustomerShow::class)
             ->middleware('permission:customers.view')->name('customers.show');
         Route::get('/visits', PortalVisitsPage::class)
             ->middleware('permission:visits.view')->name('visits');
+        Route::get('/follow-ups', PortalFollowUpsPage::class)
+            ->middleware('permission:visits.view')->name('followups');
         Route::get('/orders', PortalOrdersPage::class)
             ->middleware('permission:orders.view')->name('orders');
         Route::get('/orders/create', PortalOrderCreate::class)
@@ -166,7 +184,7 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('permission:targets.view')->name('targets');
         Route::get('/notifications', PortalNotificationsPage::class)->name('notifications');
         // Legacy alias used by older nav links
-        Route::redirect('/leads', '/crm/leads')->name('leads');
+        Route::redirect('/leads', '/portal/meet-new')->name('leads');
     });
 });
 

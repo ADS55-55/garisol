@@ -19,7 +19,7 @@ class Navigation
                     'label' => 'Portal',
                     'short' => 'PORTAL',
                     'icon' => 'contact',
-                    'home' => 'portal.home',
+                    'home' => 'portal.today',
                 ],
             ];
         }
@@ -85,7 +85,9 @@ class Navigation
             ],
             'PORTAL' => [
                 ['label' => null, 'items' => array_values(array_filter([
-                    ['label' => 'Home', 'route' => 'portal.home', 'icon' => 'home', 'permission' => null],
+                    ['label' => 'Today', 'route' => 'portal.today', 'icon' => 'map-pin', 'permission' => null],
+                    ['label' => 'Follow-ups', 'route' => 'portal.followups', 'icon' => 'bell-ring', 'permission' => 'visits.view'],
+                    ['label' => 'Dashboard', 'route' => 'portal.home', 'icon' => 'layout-dashboard', 'permission' => null],
                     ['label' => 'My Customers', 'route' => 'portal.customers', 'icon' => 'building-2', 'permission' => 'customers.view'],
                     ['label' => 'Visits', 'route' => 'portal.visits', 'icon' => 'activity', 'permission' => 'visits.view'],
                     ['label' => 'Orders', 'route' => 'portal.orders', 'icon' => 'file-text', 'permission' => 'orders.view'],
@@ -120,6 +122,6 @@ class Navigation
 
     public static function homeRoute(User $user): string
     {
-        return self::isPortalUser($user) ? 'portal.home' : 'command.overview';
+        return self::isPortalUser($user) ? 'portal.today' : 'command.overview';
     }
 }

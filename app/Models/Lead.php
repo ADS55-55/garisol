@@ -14,6 +14,8 @@ class Lead extends BusinessModel
         return [
             'status' => LeadStatus::class,
             'products_discussed' => 'array',
+            'onboarding_draft' => 'array',
+            'onboarding_resume_step' => 'integer',
         ];
     }
 
@@ -35,6 +37,11 @@ class Lead extends BusinessModel
     public function onboardedCustomer()
     {
         return $this->hasOne(Customer::class, 'onboarded_from_lead_id');
+    }
+
+    public function leadSource()
+    {
+        return $this->belongsTo(LeadSource::class);
     }
 
     public function visits()

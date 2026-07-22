@@ -33,7 +33,7 @@ class LeadPolicy
 
     public function update(User $user, Lead $lead): bool
     {
-        if (! ($user->can('customers.edit') || $user->can('visits.edit'))) {
+        if (! ($user->can('customers.edit') || $user->can('visits.edit') || $user->can('customers.create'))) {
             return false;
         }
 

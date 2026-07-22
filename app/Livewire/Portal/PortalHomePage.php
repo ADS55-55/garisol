@@ -14,7 +14,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts.portal')]
-#[Title('Home')]
+#[Title('Dashboard')]
 class PortalHomePage extends Component
 {
     public function mount(): void
@@ -49,6 +49,7 @@ class PortalHomePage extends Component
             'target' => $target,
             'isInHouse' => $user->user_type === UserType::IN_HOUSE_SALES,
             'firstName' => explode(' ', $user->name)[0],
-        ])->layoutData(['title' => 'Home']);
+            'roleLabel' => $user->user_type === UserType::AGENT ? 'Sales agent' : 'In-house sales',
+        ])->layoutData(['title' => 'Dashboard']);
     }
 }

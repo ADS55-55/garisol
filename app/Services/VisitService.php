@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\FollowUpType;
 use App\Enums\UserType;
 use App\Enums\VisitOutcome;
 use App\Enums\VisitType;
@@ -26,6 +27,16 @@ class VisitService
                 $products = array_values(array_filter(array_map('trim', preg_split('/[\n,]+/', $products) ?: [])));
             }
 
+            $followUpType = $data['follow_up_type'] ?? null;
+            if ($followUpType !== null && ! $followUpType instanceof FollowUpType) {
+                $followUpType = FollowUpType::from($followUpType);
+            }
+            if ($followUpType === null && ! empty($data['next_action_date'])) {
+                $followUpType = ! empty($data['customer_id'])
+                    ? FollowUpType::BILLING
+                    : FollowUpType::VISIT;
+            }
+
             $visit = Visit::create([
                 'by_id' => $by->id,
                 'customer_id' => $data['customer_id'] ?? null,
@@ -43,6 +54,7 @@ class VisitService
                 'next_action' => $data['next_action'] ?? null,
                 'next_action_date' => $data['next_action_date'] ?? null,
                 'follow_up_owner_id' => $data['follow_up_owner_id'] ?? $by->id,
+                'follow_up_type' => $followUpType,
             ]);
 
             foreach ($attachments as $file) {

@@ -13,8 +13,9 @@
     $user = auth()->user();
     $isInHouse = $user->user_type === \App\Enums\UserType::IN_HOUSE_SALES;
     $tabs = [
-        ['id' => 'home', 'label' => 'Home', 'route' => 'portal.home', 'icon' => 'home', 'match' => 'portal.home'],
+        ['id' => 'today', 'label' => 'Today', 'route' => 'portal.today', 'icon' => 'map-pin', 'match' => 'portal.today'],
         ['id' => 'customers', 'label' => 'Customers', 'route' => 'portal.customers', 'icon' => 'building-2', 'match' => 'portal.customers*'],
+        ['id' => 'followups', 'label' => 'Follow-ups', 'route' => 'portal.followups', 'icon' => 'bell-ring', 'match' => 'portal.followups'],
         ['id' => 'visits', 'label' => 'Visits', 'route' => 'portal.visits', 'icon' => 'activity', 'match' => 'portal.visits'],
         ['id' => 'orders', 'label' => 'Orders', 'route' => 'portal.orders', 'icon' => 'file-text', 'match' => 'portal.orders*'],
     ];
@@ -50,6 +51,10 @@
                     <span>{{ $tab['label'] }}</span>
                 </a>
             @endforeach
+            <a href="{{ route('portal.home') }}" class="portal-side-item {{ request()->routeIs('portal.home') ? 'active' : '' }}">
+                <i data-lucide="layout-dashboard"></i>
+                <span>Dashboard</span>
+            </a>
             <a href="{{ route('portal.notifications') }}" class="portal-side-item {{ request()->routeIs('portal.notifications') ? 'active' : '' }}">
                 <i data-lucide="bell"></i>
                 <span>Notifications</span>
@@ -70,8 +75,8 @@
     <div class="portal-main">
         <header class="portal-top">
             <div>
-                <div class="gr-quiet" style="font-size:11px;letter-spacing:.06em;text-transform:uppercase">Field portal</div>
-                <strong>{{ $title ?? trim($__env->yieldContent('title', 'Home')) }}</strong>
+                <div class="portal-top-hello">Hi, {{ explode(' ', $user->name)[0] }}</div>
+                <div class="portal-top-date">{{ now()->format('l, d M Y') }}</div>
             </div>
             <div class="gr-row" style="gap:6px">
                 <a href="{{ route('portal.notifications') }}" class="gr-icon-btn" title="Notifications"><i data-lucide="bell"></i></a>

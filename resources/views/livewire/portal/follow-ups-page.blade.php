@@ -1,0 +1,96 @@
+<section class="portal-pad">
+    <div class="portal-fu-head">
+        <div>
+            <h1 class="gr-heading" style="font-size:22px;margin:0">Follow-ups</h1>
+            <p class="gr-muted" style="margin:6px 0 0;font-size:12px">Your open chases — visit, billing, and onboarding.</p>
+        </div>
+    </div>
+
+    @if (session('portal_flash'))
+        <div class="gr-flash portal-toast--inline" style="margin-bottom:12px">{{ session('portal_flash') }}</div>
+    @endif
+
+    <div class="portal-fu-chips">
+        @foreach ($typeOptions as $option)
+            <a
+                href="{{ route('portal.followups', array_filter(['type' => $option['value'] ?: null])) }}"
+                class="portal-fu-chip {{ $type === $option['value'] ? 'is-active' : '' }}"
+                wire:navigate
+            >
+                <span>{{ $option['label'] }}</span>
+                <strong>{{ $counts[$option['value']] ?? 0 }}</strong>
+            </a>
+        @endforeach
+    </div>
+
+    <div class="portal-list">
+        @forelse ($rows as $visit)
+            @php
+                $subject = $visit->customer?->name ?? $visit->lead?->company_name ?? '—';
+                $city = $visit->customer?->city ?? $visit->lead?->city;
+                $due = $visit->next_action_date?->startOfDay();
+                $status = 'Upcoming';
+                $statusClass = 'upcoming';
+                if ($due && $due->lt($today)) {
+                    $status = 'Overdue';
+                    $statusClass = 'overdue';
+                } elseif ($due && $due->equalTo($today)) {
+                    $status = 'Due today';
+                    $statusClass = 'today';
+                } elseif ($due && $due->lte($today->copy()->addDays(7))) {
+                    $status = 'Due soon';
+                    $statusClass = 'soon';
+                }
+                $fuType = $visit->follow_up_type;
+                $continueUrl = null;
+                if ($fuType === \App\Enums\FollowUpType::ONBOARDING && $visit->lead_id) {
+                    $continueUrl = route('portal.onboarding', $visit->lead_id);
+                } elseif ($fuType === \App\Enums\FollowUpType::VISIT && $visit->lead_id) {
+                    $continueUrl = route('portal.meet.visit', $visit->lead_id);
+                } elseif ($visit->customer_id) {
+                    $continueUrl = route('portal.customers.show', $visit->customer_id);
+                }
+            @endphp
+            <article class="portal-fu-card" wire:key="pfu-{{ $visit->id }}">
+                <div class="portal-fu-card-top">
+                    <span class="fu-type fu-type--{{ strtolower($fuType?->value ?? 'visit') }}">{{ $fuType?->label() ?? 'Visit' }}</span>
+                    <span class="fu-status fu-status--{{ $statusClass }}">{{ $status }}</span>
+                </div>
+                <div class="portal-fu-company">{{ $subject }}</div>
+                @if ($city)
+                    <div class="gr-muted" style="font-size:12px;margin-top:2px">{{ $city }}</div>
+                @endif
+                <div class="portal-fu-action">{{ $visit->next_action ?: 'Follow up' }}</div>
+                <div class="portal-fu-card-foot">
+                    <span class="gr-quiet" style="font-size:11px">Due {{ $visit->next_action_date?->format('d M Y') ?? '—' }}</span>
+                    @if ($continueUrl)
+                        <a href="{{ $continueUrl }}" class="gr-btn primary" style="height:32px;font-size:11px" wire:navigate>Continue</a>
+                    @else
+                        <button
+                            type="button"
+                            class="gr-btn"
+                            style="height:32px;font-size:11px"
+                            onclick="Livewire.dispatch('open-log-visit', { parentVisitId: {{ $visit->id }} })"
+                        >Log visit</button>
+                    @endif
+                </div>
+            </article>
+        @empty
+            <div class="gr-empty">
+                <div class="gr-empty-icon"><i data-lucide="bell-ring"></i></div>
+                <div class="gr-empty-title">No follow-ups here</div>
+                <p class="gr-empty-body">
+                    @if ($type === 'ONBOARDING')
+                        Onboarding follow-ups appear when you pause KYC mid-way.
+                    @elseif ($type === 'VISIT')
+                        Visit follow-ups appear when a prospect is Negotiating.
+                    @elseif ($type === 'BILLING')
+                        Billing follow-ups appear when payment chases are logged.
+                    @else
+                        When you save a follow-up from a visit or onboarding, it shows up here.
+                    @endif
+                </p>
+            </div>
+        @endforelse
+    </div>
+</section>

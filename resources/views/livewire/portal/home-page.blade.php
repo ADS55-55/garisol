@@ -1,16 +1,18 @@
 <section class="portal-pad">
-    <h1 class="gr-heading" style="font-size:26px;margin-bottom:4px">Hi, {{ $firstName }}</h1>
-    <p class="gr-subheading" style="margin-bottom:16px">{{ now()->format('l, d M') }} · scoped to your book</p>
-
-    <div class="portal-quick">
-        <button type="button" class="portal-qa" onclick="Livewire.dispatch('open-log-visit')"><i data-lucide="map-pin"></i>Log visit</button>
-        <a href="{{ route('crm.onboarding') }}" class="portal-qa"><i data-lucide="user-plus"></i>New lead</a>
-        <a href="{{ route('portal.orders.create') }}" class="portal-qa"><i data-lucide="file-plus"></i>New order</a>
+    <div class="portal-dash-head">
+        <div>
+            <p class="portal-dash-eyebrow">Field portal · {{ $roleLabel }}</p>
+            <h1 class="gr-heading" style="font-size:26px;margin:0 0 4px">Dashboard</h1>
+            <p class="gr-subheading" style="margin:0">{{ now()->format('l, d M Y') }} · your book only</p>
+        </div>
     </div>
 
     @if ($isInHouse && $target)
         <article class="gr-card" style="margin-bottom:14px">
-            <div class="gr-kpi-label" style="margin-bottom:10px">This month · targets</div>
+            <div class="gr-between" style="margin-bottom:10px">
+                <div class="gr-kpi-label">This month · targets</div>
+                <a href="{{ route('portal.targets') }}" class="gr-btn" style="height:28px">Details</a>
+            </div>
             @if ($target['has_target'])
                 <div class="portal-rings">
                     <div class="portal-ring">
@@ -42,15 +44,9 @@
                     Booked {{ format_inr($target['booked_actual']) }} / {{ format_inr($target['booked_target']) }}
                     · Collected {{ format_inr($target['collected_actual']) }} / {{ format_inr($target['collected_target']) }}
                 </div>
-                <div class="gr-flash" style="margin-top:12px;margin-bottom:0">
-                    {{ format_inr($target['booked_run_rate_needed']) }}/day booked needed ·
-                    {{ format_inr($target['collected_run_rate_needed']) }}/day collected needed
-                    ({{ $target['working_days_remaining'] ?? $target['days_remaining'] }} working days left)
-                </div>
             @else
-                <p class="gr-muted" style="font-size:13px;margin:0">No target set for this month yet. Actuals: booked {{ format_inr($target['booked_actual']) }}, collected {{ format_inr($target['collected_actual']) }}.</p>
+                <p class="gr-muted" style="font-size:13px;margin:0">No target set for this month yet.</p>
             @endif
-            <a href="{{ route('portal.targets') }}" class="gr-btn" style="margin-top:12px;height:28px">Open targets</a>
         </article>
     @endif
 
@@ -75,17 +71,17 @@
     </article>
 
     <article class="gr-card" style="margin-bottom:14px">
-        <div class="gr-kpi-label" style="margin-bottom:10px">My approval requests</div>
+        <div class="gr-kpi-label" style="margin-bottom:10px">Pending submissions</div>
         @forelse ($myApprovals as $req)
             <div class="portal-row">
                 <div>
                     <div style="font-weight:600">{{ $req->type->value }}</div>
                     <div class="gr-muted" style="font-size:12px">{{ $req->created_at?->diffForHumans() }}</div>
                 </div>
-                <span class="gr-pill {{ in_array($req->status->value, ['REJECTED','SENT_BACK'], true) ? 'danger' : (str_starts_with($req->status->value, 'PENDING') ? 'warn' : '') }}">{{ $req->status->value }}</span>
+                <span class="gr-pill warn">{{ $req->status->value }}</span>
             </div>
         @empty
-            <p class="gr-muted" style="font-size:13px;margin:0">No requests yet.</p>
+            <p class="gr-muted" style="font-size:13px;margin:0">No pending approvals.</p>
         @endforelse
     </article>
 

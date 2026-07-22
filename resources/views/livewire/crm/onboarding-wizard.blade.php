@@ -1,12 +1,31 @@
-<section class="gr-content">
-    <h1 class="gr-heading">{{ $lead ? 'Convert lead' : 'New customer onboarding' }}</h1>
-    <p class="gr-subheading">
-        Submit creates an <strong>approval request</strong>, not a customer record.
-        The customer is created only after final approval.
-    </p>
+<div class="onboarding-shell">
+<section class="{{ $portalMode ? 'portal-pad' : 'gr-content' }}">
+    @if ($portalMode)
+        <div class="portal-flow">
+        <div class="portal-flow-head">
+            @include('livewire.portal.partials.meet-progress', ['meetStep' => 3])
+            <div class="portal-step-meta">Step 3 of 3 · Onboarding</div>
+            <h1 class="portal-flow-title">Customer onboarding</h1>
+            <p class="portal-flow-sub">
+                {{ $lead?->company_name ?? 'New customer' }}
+                @if ($lead?->city) · {{ $lead->city }} @endif
+            </p>
+            <p class="portal-flow-note">Finish steps in order: KYC → Commercial → Documents → Review.</p>
+        </div>
+    @else
+        <h1 class="gr-heading">{{ $lead ? 'Convert lead' : 'New customer onboarding' }}</h1>
+        <p class="gr-subheading">
+            Submit creates an <strong>approval request</strong>, not a customer record.
+            The customer is created only after final approval.
+        </p>
+    @endif
 
-    @if ($flash)
-        <div class="gr-flash">{{ $flash }}
+    @if ($followUpError)
+        <div class="gr-flash" style="border-color:rgba(220,90,90,.45);background:rgba(220,90,90,.12)">{{ $followUpError }}</div>
+    @endif
+
+    @if ($flash || session('portal_flash'))
+        <div class="gr-flash {{ $portalMode ? 'portal-toast portal-toast--inline' : '' }}">{{ $flash ?: session('portal_flash') }}
             @if ($submittedApprovalId)
                 <div style="margin-top:6px">Approval #{{ $submittedApprovalId }}
                     @can('approvals.view')
@@ -17,18 +36,22 @@
         </div>
     @endif
 
-    <div class="gr-wizard-steps">
-        @foreach ([1 => 'KYC', 2 => 'Commercial', 3 => 'Documents', 4 => 'Review'] as $n => $label)
-            <div class="gr-wizard-step {{ $step === $n ? 'active' : ($step > $n ? 'done' : '') }}">{{ $n }}. {{ $label }}</div>
+    <div class="gr-wizard-steps {{ $portalMode ? 'portal-wizard-steps' : '' }}" aria-label="Onboarding steps">
+        @foreach ($stepLabels as $n => $label)
+            <div class="gr-wizard-step {{ $step === $n ? 'active' : ($step > $n ? 'done' : '') }}">
+                {{ $n }}. {{ $label }}
+            </div>
         @endforeach
     </div>
 
     @if ($submittedApprovalId)
-        <div class="gr-card">
+        <div class="{{ $portalMode ? 'portal-flow-card' : 'gr-card' }}">
             <div class="gr-kpi-label">Pending approval</div>
             <p style="margin:10px 0 0;font-size:14px">Nothing has been written to the customers table yet. Track this in the Approvals queue.</p>
             <div class="gr-row" style="margin-top:16px">
-                <a href="{{ route('crm.leads') }}" class="gr-btn">Back to leads</a>
+                <a href="{{ $portalMode ? route('portal.today') : route('crm.leads') }}" class="gr-btn" @if($portalMode) wire:navigate @endif>
+                    {{ $portalMode ? 'Back to Today' : 'Back to leads' }}
+                </a>
                 @can('approvals.view')
                     <a href="{{ route('command.approvals') }}" class="gr-btn primary">Go to approvals</a>
                 @endcan
@@ -36,59 +59,91 @@
         </div>
     @else
         @if ($step === 1)
-            <div class="gr-card" style="display:grid;gap:12px">
-                <div><label class="gr-label">Legal / trade name</label><input class="gr-input" wire:model="form.name">@error('name') <div class="gr-error">{{ $message }}</div> @enderror</div>
-                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
-                    <div><label class="gr-label">GSTIN</label><input class="gr-input" wire:model="form.gstin"></div>
-                    <div><label class="gr-label">PAN</label><input class="gr-input" wire:model="form.pan"></div>
-                    <div><label class="gr-label">MSME</label><input class="gr-input" wire:model="form.msme_no"></div>
+            <div class="{{ $portalMode ? 'portal-flow-card portal-onboard-grid' : 'gr-card' }}" @unless($portalMode) style="display:grid;gap:12px" @endunless>
+                <div>
+                    <label class="gr-label">Legal / trade name</label>
+                    <input class="gr-input" wire:model.live="form.name">
+                    @error('form.name') <div class="gr-error">{{ $message }}</div> @enderror
                 </div>
-                <div><label class="gr-label">Address</label><textarea class="gr-input" wire:model="form.address"></textarea>@error('address') <div class="gr-error">{{ $message }}</div> @enderror</div>
-                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
-                    <div><label class="gr-label">City</label><input class="gr-input" wire:model="form.city"></div>
-                    <div><label class="gr-label">State code</label><input class="gr-input" wire:model="form.state_code"></div>
-                    <div><label class="gr-label">Email</label><input class="gr-input" wire:model="form.email"></div>
+                <div class="portal-onboard-trio">
+                    <div><label class="gr-label">GSTIN</label><input class="gr-input" wire:model.live="form.gstin"></div>
+                    <div><label class="gr-label">PAN</label><input class="gr-input" wire:model.live="form.pan"></div>
+                    <div><label class="gr-label">MSME</label><input class="gr-input" wire:model.live="form.msme_no"></div>
                 </div>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-                    <div><label class="gr-label">Contact name</label><input class="gr-input" wire:model="form.contact_name"></div>
-                    <div><label class="gr-label">Phone</label><input class="gr-input" wire:model="form.phone"></div>
+                <div>
+                    <label class="gr-label">Address</label>
+                    <textarea class="gr-input portal-textarea" wire:model.live="form.address" rows="3"></textarea>
+                    @error('form.address') <div class="gr-error">{{ $message }}</div> @enderror
                 </div>
-                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
-                    <div><label class="gr-label">Bank</label><input class="gr-input" wire:model="form.bank_details.bank_name"></div>
-                    <div><label class="gr-label">Account no</label><input class="gr-input" wire:model="form.bank_details.account_no"></div>
-                    <div><label class="gr-label">IFSC</label><input class="gr-input" wire:model="form.bank_details.ifsc"></div>
+                <div class="portal-onboard-trio">
+                    <div>
+                        <label class="gr-label">City</label>
+                        <input class="gr-input" wire:model.live="form.city">
+                        @error('form.city') <div class="gr-error">{{ $message }}</div> @enderror
+                    </div>
+                    <div>
+                        <label class="gr-label">State code</label>
+                        <input class="gr-input" wire:model.live="form.state_code">
+                        @error('form.state_code') <div class="gr-error">{{ $message }}</div> @enderror
+                    </div>
+                    <div><label class="gr-label">Email</label><input class="gr-input" wire:model.live="form.email"></div>
+                </div>
+                <div class="portal-onboard-duo">
+                    <div>
+                        <label class="gr-label">Contact name</label>
+                        <input class="gr-input" wire:model.live="form.contact_name">
+                        @error('form.contact_name') <div class="gr-error">{{ $message }}</div> @enderror
+                    </div>
+                    <div>
+                        <label class="gr-label">Phone</label>
+                        <input class="gr-input" wire:model.live="form.phone" inputmode="tel">
+                        @error('form.phone') <div class="gr-error">{{ $message }}</div> @enderror
+                    </div>
+                </div>
+                <div class="portal-onboard-trio">
+                    <div><label class="gr-label">Bank</label><input class="gr-input" wire:model.live="form.bank_details.bank_name"></div>
+                    <div><label class="gr-label">Account no</label><input class="gr-input" wire:model.live="form.bank_details.account_no"></div>
+                    <div><label class="gr-label">IFSC</label><input class="gr-input" wire:model.live="form.bank_details.ifsc"></div>
                 </div>
             </div>
         @endif
 
         @if ($step === 2)
-            <div class="gr-card" style="display:grid;gap:12px;max-width:560px">
+            <div class="{{ $portalMode ? 'portal-flow-card portal-onboard-grid' : 'gr-card' }}" @unless($portalMode) style="display:grid;gap:12px;max-width:560px" @endunless>
                 <div>
                     <label class="gr-label">Payment term</label>
-                    <select class="gr-input" wire:model="form.payment_term_id">
+                    <select class="gr-input" wire:model.live="form.payment_term_id">
                         <option value="">Select…</option>
                         @foreach ($terms as $term)
                             <option value="{{ $term->id }}">{{ $term->label }} ({{ $term->credit_days }}d)</option>
                         @endforeach
                     </select>
-                    @error('payment_term_id') <div class="gr-error">{{ $message }}</div> @enderror
+                    @error('form.payment_term_id') <div class="gr-error">{{ $message }}</div> @enderror
                 </div>
-                <div><label class="gr-label">Credit limit (₹)</label><input class="gr-input" type="number" step="0.01" wire:model="form.credit_limit">@error('credit_limit') <div class="gr-error">{{ $message }}</div> @enderror</div>
-                <div><label class="gr-label">Credit period (days)</label><input class="gr-input" type="number" wire:model="form.credit_period_days">@error('credit_period_days') <div class="gr-error">{{ $message }}</div> @enderror</div>
+                <div>
+                    <label class="gr-label">Credit limit (₹)</label>
+                    <input class="gr-input" type="number" step="0.01" wire:model.live="form.credit_limit">
+                    @error('form.credit_limit') <div class="gr-error">{{ $message }}</div> @enderror
+                </div>
+                <div>
+                    <label class="gr-label">Credit period (days)</label>
+                    <input class="gr-input" type="number" wire:model.live="form.credit_period_days">
+                    @error('form.credit_period_days') <div class="gr-error">{{ $message }}</div> @enderror
+                </div>
             </div>
         @endif
 
         @if ($step === 3)
-            <div class="gr-card" style="display:grid;gap:12px;max-width:560px">
+            <div class="{{ $portalMode ? 'portal-flow-card portal-onboard-grid' : 'gr-card' }}" @unless($portalMode) style="display:grid;gap:12px;max-width:560px" @endunless>
                 <div><label class="gr-label">GST certificate</label><input class="gr-input" type="file" wire:model="gst_cert"><div wire:loading wire:target="gst_cert" class="gr-quiet" style="font-size:11px">Uploading…</div></div>
                 <div><label class="gr-label">PAN card</label><input class="gr-input" type="file" wire:model="pan_file"></div>
                 <div><label class="gr-label">Cheque leaf</label><input class="gr-input" type="file" wire:model="cheque_leaf"></div>
-                <p class="gr-muted" style="font-size:12px;margin:0">Documents attach to the approval request and transfer to the customer on approval.</p>
+                <p class="gr-muted" style="font-size:12px;margin:0">Documents attach to the approval request. You can follow up later if files are missing.</p>
             </div>
         @endif
 
         @if ($step === 4)
-            <div class="gr-card">
+            <div class="{{ $portalMode ? 'portal-flow-card' : 'gr-card' }}">
                 <div class="gr-risk-strip">Submitting will open a NEW_CUSTOMER approval. No customer code is issued until approval completes.</div>
                 <div class="gr-delta">
                     <div class="gr-delta-pane">
@@ -109,15 +164,79 @@
             </div>
         @endif
 
-        <div class="gr-row" style="margin-top:16px">
-            @if ($step > 1)
-                <button type="button" class="gr-btn" wire:click="prevStep">Back</button>
-            @endif
+        <div class="portal-onboard-actions">
+            <div class="portal-onboard-actions-secondary">
+                @if ($step > 1)
+                    <button type="button" class="gr-btn" wire:click="prevStep">Back</button>
+                @elseif ($portalMode && $lead)
+                    <a href="{{ route('portal.meet.visit', $lead) }}" class="gr-btn" wire:navigate>Back to visit</a>
+                @endif
+
+                @if ($portalMode && $lead && ! $submittedApprovalId && $step < 4)
+                    <button type="button" class="gr-btn" wire:click="openFollowUpModal">
+                        Follow up later
+                    </button>
+                @endif
+            </div>
+
             @if ($step < 4)
-                <button type="button" class="gr-btn primary" wire:click="nextStep">Continue</button>
+                <button type="button" class="gr-btn primary portal-onboard-continue" wire:click="nextStep" wire:loading.attr="disabled">
+                    Continue to {{ $nextStepLabel }}
+                </button>
             @else
-                <button type="button" class="gr-btn primary" wire:click="submit">Submit for approval</button>
+                <button type="button" class="gr-btn primary portal-onboard-continue" wire:click="submit" wire:loading.attr="disabled">
+                    Submit for approval
+                </button>
             @endif
         </div>
     @endif
+    @if ($portalMode)
+        </div>
+    @endif
 </section>
+
+@if ($portalMode && $showFollowUpModal)
+    <div
+        class="gr-modal-backdrop portal-followup-modal"
+        wire:key="onboarding-followup-modal"
+        wire:click.self="closeFollowUpModal"
+    >
+        <div class="gr-modal portal-meet-modal" role="dialog" aria-modal="true" aria-labelledby="fu-title">
+            <div class="gr-modal-head">
+                <div>
+                    <div class="portal-step-meta">After {{ $currentStepLabel }}</div>
+                    <strong id="fu-title">Follow up later</strong>
+                </div>
+                <button type="button" class="gr-icon-btn" wire:click="closeFollowUpModal" aria-label="Close">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+            <form wire:submit.prevent="scheduleOnboardingFollowUp">
+                <div class="gr-modal-body portal-meet-fields">
+                    <p class="gr-muted portal-meet-hint">
+                        Finish <strong>{{ $currentStepLabel }}</strong> on this page first.
+                        Next visit resumes at <strong>{{ $nextStepLabel }}</strong>.
+                    </p>
+                    <div>
+                        <label class="gr-label" for="follow_up_action">What to do next time</label>
+                        <input class="gr-input" id="follow_up_action" type="text" wire:model="follow_up_action" required>
+                        @error('follow_up_action')<div class="gr-error">{{ $message }}</div>@enderror
+                    </div>
+                    <div>
+                        <label class="gr-label" for="follow_up_date">When should you come back?</label>
+                        <input class="gr-input" id="follow_up_date" type="date" wire:model="follow_up_date" min="{{ now()->toDateString() }}" required>
+                        @error('follow_up_date')<div class="gr-error">{{ $message }}</div>@enderror
+                    </div>
+                </div>
+                <div class="gr-modal-foot">
+                    <button type="button" class="gr-btn" wire:click="closeFollowUpModal">Cancel</button>
+                    <button type="submit" class="gr-btn primary" wire:loading.attr="disabled" wire:target="scheduleOnboardingFollowUp">
+                        <span wire:loading.remove wire:target="scheduleOnboardingFollowUp">Save follow-up</span>
+                        <span wire:loading wire:target="scheduleOnboardingFollowUp">Saving…</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+@endif
+</div>

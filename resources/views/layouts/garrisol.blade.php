@@ -63,6 +63,19 @@
             @endforeach
         </nav>
 
+        @if ($user->user_type === \App\Enums\UserType::ADMIN || $user->hasRole('ADMIN'))
+            <div class="gr-sidebar-foot">
+                <a href="{{ route('admin.masters') }}" class="gr-nav-item {{ request()->routeIs('admin.masters') ? 'active' : '' }}">
+                    <i data-lucide="database"></i>
+                    <span>Masters</span>
+                </a>
+                <a href="{{ route('admin.users') }}" class="gr-nav-item {{ request()->routeIs('admin.users') ? 'active' : '' }}">
+                    <i data-lucide="users"></i>
+                    <span>Users</span>
+                </a>
+            </div>
+        @endif
+
         <div class="gr-user">
             <span class="gr-avatar">{{ strtoupper(substr($user->name, 0, 2)) }}</span>
             <div style="min-width:0;flex:1">

@@ -1,18 +1,8 @@
-<section class="gr-content"
-    x-data="{
-        dragging: null,
-        onDragStart(id) { this.dragging = id },
-        onDrop(column) {
-            if (!this.dragging || column === 'overdue') return;
-            $wire.moveCard(this.dragging, column);
-            this.dragging = null;
-        }
-    }"
->
-    <div class="gr-between" style="align-items:flex-start;margin-bottom:8px">
+<section class="gr-content fu-page">
+    <div class="fu-head">
         <div>
-            <h1 class="gr-heading">Follow-Ups</h1>
-            <p class="gr-subheading">Kanban by next action date. Drop into Today / This Week / Later. Complete by logging a visit.</p>
+            <h1 class="gr-heading">Follow-ups</h1>
+            <p class="gr-subheading">Visit, billing, and onboarding chases — filtered by type, sorted by due date.</p>
         </div>
         @can('create', App\Models\Visit::class)
             <button type="button" class="gr-btn primary" onclick="Livewire.dispatch('open-log-visit')">Log visit</button>
@@ -23,56 +13,118 @@
         <div class="gr-flash">{{ $flash }}</div>
     @endif
 
-    <div class="gr-kanban">
-        @foreach ($columns as $column)
-            <div
-                class="gr-column"
-                @if ($column['droppable'])
-                    x-on:dragover.prevent
-                    x-on:drop.prevent="onDrop('{{ $column['key'] }}')"
-                @endif
+    <div class="fu-filters">
+        @foreach ($typeOptions as $option)
+            <a
+                href="{{ route('crm.followups', array_filter(['type' => $option['value'] ?: null])) }}"
+                class="fu-chip {{ $type === $option['value'] ? 'is-active' : '' }} fu-chip--{{ strtolower($option['value'] ?: 'all') }}"
+                wire:navigate
+                title="{{ $option['hint'] }}"
             >
-                <div class="gr-column-title">
-                    <span>{{ $column['label'] }}</span>
-                    <span class="gr-badge">{{ count($column['cards']) }}</span>
-                </div>
+                <span>{{ $option['label'] }}</span>
+                <strong>{{ $counts[$option['value']] ?? 0 }}</strong>
+            </a>
+        @endforeach
+        <div class="fu-search">
+            <i data-lucide="search"></i>
+            <input class="gr-input" type="search" wire:model.live.debounce.250ms="search" placeholder="Search company or action…">
+        </div>
+    </div>
 
-                @forelse ($column['cards'] as $visit)
+    <div class="fu-table-wrap">
+        <table class="fu-table">
+            <thead>
+                <tr>
+                    <th>Company</th>
+                    <th>Type</th>
+                    <th>Next action</th>
+                    <th>Due</th>
+                    <th>Agent</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse ($rows as $visit)
                     @php
                         $subject = $visit->customer?->name ?? $visit->lead?->company_name ?? '—';
+                        $city = $visit->customer?->city ?? $visit->lead?->city;
+                        $due = $visit->next_action_date?->startOfDay();
+                        $status = 'Upcoming';
+                        $statusClass = 'upcoming';
+                        if ($due && $due->lt($today)) {
+                            $status = 'Overdue';
+                            $statusClass = 'overdue';
+                        } elseif ($due && $due->equalTo($today)) {
+                            $status = 'Due today';
+                            $statusClass = 'today';
+                        } elseif ($due && $due->lte($today->copy()->addDays(7))) {
+                            $status = 'Due soon';
+                            $statusClass = 'soon';
+                        }
+                        $type = $visit->follow_up_type;
                     @endphp
-                    <article
-                        class="gr-deal"
-                        draggable="{{ $column['key'] === 'overdue' ? 'true' : 'true' }}"
-                        x-on:dragstart="onDragStart({{ $visit->id }})"
-                        wire:key="fu-{{ $visit->id }}"
-                    >
-                        <div class="gr-between" style="margin-bottom:8px">
-                            <span class="gr-pill info">{{ $visit->visit_type?->value }}</span>
-                            <span class="gr-mono gr-quiet" style="font-size:10px">{{ $visit->next_action_date?->format('d M') }}</span>
-                        </div>
-                        <div style="font-weight:700;font-size:13px">{{ $subject }}</div>
-                        <div class="gr-muted" style="font-size:12px;margin-top:4px">{{ $visit->next_action ?: 'Follow up' }}</div>
-                        <div class="gr-quiet" style="font-size:11px;margin-top:8px">
-                            {{ $visit->followUpOwner?->name ?? $visit->by?->name }}
-                        </div>
-                        <div class="gr-row" style="margin-top:10px;flex-wrap:wrap">
-                            <button
-                                type="button"
-                                class="gr-btn"
-                                style="height:28px;font-size:11px"
-                                onclick="Livewire.dispatch('open-log-visit', { parentVisitId: {{ $visit->id }} })"
-                            >Complete</button>
-                            @if ($isSalesHead)
-                                <button type="button" class="gr-btn" style="height:28px;font-size:11px" wire:click="openReassign({{ $visit->id }})">Reassign</button>
+                    <tr wire:key="fu-row-{{ $visit->id }}">
+                        <td>
+                            <div class="fu-company">{{ $subject }}</div>
+                            @if ($city)
+                                <div class="fu-meta">{{ $city }}</div>
                             @endif
-                        </div>
-                    </article>
+                        </td>
+                        <td>
+                            <span class="fu-type fu-type--{{ strtolower($type?->value ?? 'visit') }}">
+                                {{ $type?->label() ?? 'Visit' }}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="fu-action">{{ $visit->next_action ?: 'Follow up' }}</div>
+                        </td>
+                        <td>
+                            <span class="fu-due">{{ $visit->next_action_date?->format('d M Y') ?? '—' }}</span>
+                        </td>
+                        <td>
+                            <span class="fu-agent">{{ $visit->followUpOwner?->name ?? $visit->by?->name ?? '—' }}</span>
+                        </td>
+                        <td>
+                            <span class="fu-status fu-status--{{ $statusClass }}">{{ $status }}</span>
+                        </td>
+                        <td class="fu-actions">
+                            @if ($visit->follow_up_type?->value === 'ONBOARDING' && $visit->lead_id)
+                                <a
+                                    href="{{ \App\Support\Navigation::isPortalUser(auth()->user()) ? route('portal.onboarding', $visit->lead_id) : route('crm.onboarding', $visit->lead_id) }}"
+                                    class="gr-btn primary"
+                                    style="height:30px;font-size:11px"
+                                    wire:navigate
+                                >Continue</a>
+                            @else
+                                <button
+                                    type="button"
+                                    class="gr-btn"
+                                    style="height:30px;font-size:11px"
+                                    onclick="Livewire.dispatch('open-log-visit', { parentVisitId: {{ $visit->id }} })"
+                                >Complete</button>
+                            @endif
+                            @if ($isSalesHead)
+                                <button type="button" class="gr-btn" style="height:30px;font-size:11px" wire:click="openReassign({{ $visit->id }})">Reassign</button>
+                            @endif
+                        </td>
+                    </tr>
                 @empty
-                    <div class="gr-muted" style="font-size:12px;padding:8px 4px">No cards</div>
+                    <tr>
+                        <td colspan="7" class="fu-empty">
+                            No follow-ups in this view.
+                            @if ($type === 'BILLING')
+                                Billing follow-ups will appear here when payment chases are logged.
+                            @elseif ($type === 'ONBOARDING')
+                                Onboarding follow-ups appear when an agent pauses KYC mid-way.
+                            @elseif ($type === 'VISIT')
+                                Visit follow-ups appear when a prospect is marked Negotiating.
+                            @endif
+                        </td>
+                    </tr>
                 @endforelse
-            </div>
-        @endforeach
+            </tbody>
+        </table>
     </div>
 </section>
 

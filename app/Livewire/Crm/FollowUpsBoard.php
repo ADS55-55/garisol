@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Crm;
 
+use App\Enums\FollowUpType;
 use App\Enums\UserType;
 use App\Http\Requests\Crm\AssignFollowUpRequest;
 use App\Models\User;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 #[Layout('layouts.garrisol')]
@@ -25,6 +27,11 @@ class FollowUpsBoard extends Component
 
     public string $flash = '';
 
+    #[Url(as: 'type', except: '')]
+    public string $type = '';
+
+    public string $search = '';
+
     public ?int $reassignVisitId = null;
 
     public ?int $reassignOwnerId = null;
@@ -32,6 +39,10 @@ class FollowUpsBoard extends Component
     public function mount(): void
     {
         $this->authorize('viewAny', Visit::class);
+
+        if ($this->type !== '' && FollowUpType::tryFrom($this->type) === null) {
+            $this->type = '';
+        }
     }
 
     #[On('visit-logged')]
@@ -40,30 +51,9 @@ class FollowUpsBoard extends Component
         $this->flash = 'Follow-up completed with a new visit.';
     }
 
-    public function moveCard(int $visitId, string $column): void
+    public function updatedSearch(): void
     {
-        if ($column === 'overdue') {
-            return;
-        }
-
-        $visit = Visit::findOrFail($visitId);
-        $this->authorize('update', $visit);
-
-        $date = match ($column) {
-            'today' => Carbon::today(),
-            'week' => Carbon::today()->isEndOfWeek()
-                ? Carbon::today()
-                : Carbon::today()->endOfWeek(),
-            'later' => Carbon::today()->addDays(14),
-            default => null,
-        };
-
-        if (! $date) {
-            return;
-        }
-
-        app(VisitService::class)->moveNextActionDate($visit, $date);
-        $this->flash = 'Follow-up date updated.';
+        // Live search — render refreshes automatically.
     }
 
     public function openReassign(int $visitId): void
@@ -93,36 +83,45 @@ class FollowUpsBoard extends Component
 
     public function render(VisitService $visits)
     {
-        $all = $visits->followUpQuery(auth()->user())->orderBy('next_action_date')->get();
-
         $today = Carbon::today();
-        $weekEnd = Carbon::today()->endOfWeek();
+        $query = $visits->followUpQuery(auth()->user())->orderBy('next_action_date');
 
-        $columns = [
-            'overdue' => ['key' => 'overdue', 'label' => 'Overdue', 'droppable' => false, 'cards' => []],
-            'today' => ['key' => 'today', 'label' => 'Today', 'droppable' => true, 'cards' => []],
-            'week' => ['key' => 'week', 'label' => 'This Week', 'droppable' => true, 'cards' => []],
-            'later' => ['key' => 'later', 'label' => 'Later', 'droppable' => true, 'cards' => []],
-        ];
-
-        foreach ($all as $visit) {
-            $date = $visit->next_action_date?->startOfDay();
-            if (! $date) {
-                continue;
-            }
-            if ($date->lt($today)) {
-                $columns['overdue']['cards'][] = $visit;
-            } elseif ($date->equalTo($today)) {
-                $columns['today']['cards'][] = $visit;
-            } elseif ($date->lte($weekEnd)) {
-                $columns['week']['cards'][] = $visit;
-            } else {
-                $columns['later']['cards'][] = $visit;
-            }
+        if ($this->type !== '') {
+            $query->where('follow_up_type', $this->type);
         }
 
+        if (trim($this->search) !== '') {
+            $term = '%'.trim($this->search).'%';
+            $query->where(function ($q) use ($term) {
+                $q->where('next_action', 'like', $term)
+                    ->orWhereHas('lead', fn ($lead) => $lead->where('company_name', 'like', $term)
+                        ->orWhere('contact_name', 'like', $term)
+                        ->orWhere('city', 'like', $term))
+                    ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', $term)
+                        ->orWhere('customer_code', 'like', $term)
+                        ->orWhere('city', 'like', $term));
+            });
+        }
+
+        $rows = $query->get();
+
+        $counts = [
+            '' => $visits->followUpQuery(auth()->user())->count(),
+            FollowUpType::VISIT->value => $visits->followUpQuery(auth()->user())->where('follow_up_type', FollowUpType::VISIT)->count(),
+            FollowUpType::BILLING->value => $visits->followUpQuery(auth()->user())->where('follow_up_type', FollowUpType::BILLING)->count(),
+            FollowUpType::ONBOARDING->value => $visits->followUpQuery(auth()->user())->where('follow_up_type', FollowUpType::ONBOARDING)->count(),
+        ];
+
         return view('livewire.crm.follow-ups-board', [
-            'columns' => $columns,
+            'rows' => $rows,
+            'today' => $today,
+            'counts' => $counts,
+            'typeOptions' => [
+                ['value' => '', 'label' => 'All', 'hint' => 'Every open follow-up'],
+                ['value' => FollowUpType::VISIT->value, 'label' => 'Visit', 'hint' => FollowUpType::VISIT->hint()],
+                ['value' => FollowUpType::BILLING->value, 'label' => 'Billing', 'hint' => FollowUpType::BILLING->hint()],
+                ['value' => FollowUpType::ONBOARDING->value, 'label' => 'Onboarding', 'hint' => FollowUpType::ONBOARDING->hint()],
+            ],
             'isSalesHead' => $this->isSalesHead(),
             'salesUsers' => User::query()
                 ->whereIn('user_type', [UserType::AGENT, UserType::IN_HOUSE_SALES, UserType::SALES_HEAD])
