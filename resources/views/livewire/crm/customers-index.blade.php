@@ -1,18 +1,70 @@
-<section class="gr-content">
-    <div class="gr-between" style="align-items:flex-start;margin-bottom:8px">
+<section class="gr-content cust-page">
+    <div class="cust-head">
         <div>
-            <h1 class="gr-heading">Customers</h1>
-            <p class="gr-subheading">Approved trading accounts with ownership scoping.</p>
+            <h1 class="gr-heading" style="margin:0">Customers</h1>
+            <p class="gr-subheading" style="margin:6px 0 0">Approved trading accounts with ownership scoping.</p>
         </div>
         @can('create', App\Models\Customer::class)
-            <a href="{{ route('crm.onboarding') }}" class="gr-btn primary">+ New Customer</a>
+            <a href="{{ route('crm.onboarding') }}" class="gr-btn primary cust-new-btn">
+                <i data-lucide="plus"></i> New customer
+            </a>
         @endcan
     </div>
 
-    <x-data-table-toolbar :search="$search" :per-page="$perPage" />
+    <div class="leads-kpi-grid cust-kpi-grid">
+        @foreach ($statuses as $statusOption)
+            @php
+                $active = $activeStatus === $statusOption['key'];
+                $statusUrl = $statusOption['key'] === 'all'
+                    ? route('crm.customers')
+                    : route('crm.customers', ['status' => $statusOption['key']]);
+            @endphp
+            <a
+                href="{{ $statusUrl }}"
+                class="leads-kpi {{ $active ? 'is-active' : '' }} tone-{{ $statusOption['tone'] }}"
+                wire:navigate
+            >
+                <div class="leads-kpi-top">
+                    <span class="leads-kpi-label">{{ $statusOption['label'] }}</span>
+                    <span class="leads-kpi-icon"><i data-lucide="{{ $statusOption['icon'] }}"></i></span>
+                </div>
+                <div class="leads-kpi-value">{{ number_format($counts[$statusOption['key']] ?? 0) }}</div>
+                <div class="leads-kpi-foot">
+                    {{ $active ? 'Showing now' : $statusOption['foot'] }}
+                </div>
+            </a>
+        @endforeach
+    </div>
 
-    <div class="gr-table-wrap">
-        <table class="gr-table">
+    <div class="leads-toolbar cust-toolbar">
+        <div class="leads-filter-row">
+            @foreach ($statuses as $statusOption)
+                @php
+                    $statusUrl = $statusOption['key'] === 'all'
+                        ? route('crm.customers')
+                        : route('crm.customers', ['status' => $statusOption['key']]);
+                @endphp
+                <a
+                    href="{{ $statusUrl }}"
+                    class="leads-filter-btn {{ $activeStatus === $statusOption['key'] ? 'is-active' : '' }}"
+                    wire:navigate
+                >{{ $statusOption['label'] }}</a>
+            @endforeach
+        </div>
+
+        <div class="leads-search-wrap">
+            <i data-lucide="search"></i>
+            <input
+                type="search"
+                class="leads-search"
+                placeholder="Search code, name, city, GSTIN…"
+                wire:model.live.debounce.300ms="search"
+            >
+        </div>
+    </div>
+
+    <div class="gr-table-wrap cust-table-wrap">
+        <table class="gr-table cust-table">
             <thead>
                 <tr>
                     <th class="gr-sortable" wire:click="sortBy('customer_code')">Code</th>
@@ -29,23 +81,59 @@
             </thead>
             <tbody>
                 @forelse ($customers as $customer)
-                    <tr wire:key="cust-{{ $customer->id }}">
-                        <td class="gr-mono"><a href="{{ route('crm.customers.show', $customer) }}" style="color:var(--green-light)">{{ $customer->customer_code }}</a></td>
-                        <td style="font-weight:600"><a href="{{ route('crm.customers.show', $customer) }}" style="color:var(--text);text-decoration:none">{{ $customer->name }}</a></td>
-                        <td>{{ $customer->city }}</td>
-                        <td class="gr-mono">{{ $customer->gstin ?: '—' }}</td>
-                        <td><span class="gr-pill info">{{ $customer->owner?->name }}</span></td>
-                        <td>{{ format_inr($customer->credit_limit) }}</td>
+                    @php
+                        $statusTone = match ($customer->status) {
+                            \App\Enums\CustomerStatus::ACTIVE => 'active',
+                            \App\Enums\CustomerStatus::ON_HOLD => 'hold',
+                            \App\Enums\CustomerStatus::BLACKLISTED => 'blacklist',
+                            default => 'all',
+                        };
+                        $statusLabel = match ($customer->status) {
+                            \App\Enums\CustomerStatus::ACTIVE => 'Active',
+                            \App\Enums\CustomerStatus::ON_HOLD => 'On hold',
+                            \App\Enums\CustomerStatus::BLACKLISTED => 'Blacklisted',
+                            default => $customer->status?->value ?? '—',
+                        };
+                        $outstanding = (float) ($outstandings[$customer->id] ?? 0);
+                    @endphp
+                    <tr wire:key="cust-{{ $customer->id }}" class="cust-row" onclick="window.location='{{ route('crm.customers.show', $customer) }}'">
+                        <td class="gr-mono">
+                            <a href="{{ route('crm.customers.show', $customer) }}" class="cust-code" onclick="event.stopPropagation()">{{ $customer->customer_code }}</a>
+                        </td>
+                        <td>
+                            <a href="{{ route('crm.customers.show', $customer) }}" class="cust-name" onclick="event.stopPropagation()">{{ $customer->name }}</a>
+                        </td>
+                        <td>{{ $customer->city ?: '—' }}</td>
+                        <td class="gr-mono cust-gstin">{{ $customer->gstin ?: '—' }}</td>
+                        <td><span class="cust-owner">{{ $customer->owner?->name ?? '—' }}</span></td>
+                        <td class="cust-money">{{ format_inr($customer->credit_limit) }}</td>
                         <td class="gr-mono">{{ $customer->credit_period_days }}d</td>
-                        <td class="gr-quiet">—</td>
-                        <td><span class="gr-pill">{{ $customer->status?->value }}</span></td>
-                        <td class="gr-muted">{{ $customer->last_order_at ? \Illuminate\Support\Carbon::parse($customer->last_order_at)->format('d M Y') : '—' }}</td>
+                        <td class="cust-money {{ $outstanding > 0 ? 'is-due' : '' }}">
+                            {{ $outstanding > 0 ? format_inr($outstanding) : '—' }}
+                        </td>
+                        <td>
+                            <span class="cust-status tone-{{ $statusTone }}">{{ $statusLabel }}</span>
+                        </td>
+                        <td class="gr-muted">
+                            {{ $customer->last_order_at ? \Illuminate\Support\Carbon::parse($customer->last_order_at)->format('d M Y') : '—' }}
+                        </td>
                     </tr>
                 @empty
-                    <tr><td colspan="10" class="gr-muted">No customers yet.</td></tr>
+                    <tr>
+                        <td colspan="10" class="cust-empty">
+                            No customers
+                            @if ($activeStatus !== 'all')
+                                for {{ strtolower(str_replace('_', ' ', $activeStatus)) }}
+                            @endif
+                            @if ($search !== '')
+                                matching “{{ $search }}”
+                            @endif.
+                        </td>
+                    </tr>
                 @endforelse
             </tbody>
         </table>
     </div>
+
     <x-data-table-pagination :paginator="$customers" />
 </section>

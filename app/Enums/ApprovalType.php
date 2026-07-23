@@ -13,4 +13,19 @@ enum ApprovalType: string
     case DEBIT_NOTE = 'DEBIT_NOTE';
     case STOCK_WRITEOFF = 'STOCK_WRITEOFF';
     case STOCK_ADJUSTMENT = 'STOCK_ADJUSTMENT';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::NEW_CUSTOMER => 'New customer',
+            self::PRICE_VARIANCE => 'Price variance',
+            self::CREDIT_BREACH => 'Credit breach',
+            self::CREDIT_PERIOD => 'Credit period',
+            self::SPECIAL_RATE => 'Special rate',
+            self::CREDIT_NOTE => 'Credit note',
+            self::DEBIT_NOTE => 'Debit note',
+            self::STOCK_WRITEOFF => 'Stock write-off',
+            self::STOCK_ADJUSTMENT => 'Stock adjustment',
+        };
+    }
 }

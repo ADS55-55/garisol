@@ -9,6 +9,10 @@ class NotificationLinks
 {
     public static function url(array $data): ?string
     {
+        if (! empty($data['url']) && is_string($data['url'])) {
+            return $data['url'];
+        }
+
         if (! empty($data['invoice_id'])) {
             return route('ops.invoices.show', $data['invoice_id']);
         }
@@ -23,6 +27,14 @@ class NotificationLinks
 
         if (! empty($data['customer_id'])) {
             return route('portal.customers.show', $data['customer_id']);
+        }
+
+        if (! empty($data['lead_id'])) {
+            return route('portal.onboarding', $data['lead_id']);
+        }
+
+        if (! empty($data['follow_up_type'])) {
+            return route('portal.followups', ['type' => $data['follow_up_type']]);
         }
 
         return null;

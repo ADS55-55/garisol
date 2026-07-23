@@ -42,6 +42,13 @@
                     $statusClass = 'soon';
                 }
                 $fuType = $visit->follow_up_type;
+                $returnBadge = null;
+                $response = (string) ($visit->customer_response ?? '');
+                if (str_contains($response, 'NEW_CUSTOMER SENT_BACK')) {
+                    $returnBadge = 'Sent back';
+                } elseif (str_contains($response, 'NEW_CUSTOMER REJECTED')) {
+                    $returnBadge = 'Rejected';
+                }
                 $continueUrl = null;
                 if ($fuType === \App\Enums\FollowUpType::ONBOARDING && $visit->lead_id) {
                     $continueUrl = route('portal.onboarding', $visit->lead_id);
@@ -51,9 +58,12 @@
                     $continueUrl = route('portal.customers.show', $visit->customer_id);
                 }
             @endphp
-            <article class="portal-fu-card" wire:key="pfu-{{ $visit->id }}">
+            <article class="portal-fu-card {{ $returnBadge ? 'is-returned' : '' }}" wire:key="pfu-{{ $visit->id }}">
                 <div class="portal-fu-card-top">
                     <span class="fu-type fu-type--{{ strtolower($fuType?->value ?? 'visit') }}">{{ $fuType?->label() ?? 'Visit' }}</span>
+                    @if ($returnBadge)
+                        <span class="fu-return {{ $returnBadge === 'Rejected' ? 'is-rejected' : 'is-sent-back' }}">{{ $returnBadge }}</span>
+                    @endif
                     <span class="fu-status fu-status--{{ $statusClass }}">{{ $status }}</span>
                 </div>
                 <div class="portal-fu-company">{{ $subject }}</div>
@@ -64,7 +74,7 @@
                 <div class="portal-fu-card-foot">
                     <span class="gr-quiet" style="font-size:11px">Due {{ $visit->next_action_date?->format('d M Y') ?? '—' }}</span>
                     @if ($continueUrl)
-                        <a href="{{ $continueUrl }}" class="gr-btn primary" style="height:32px;font-size:11px" wire:navigate>Continue</a>
+                        <a href="{{ $continueUrl }}" class="gr-btn primary" style="height:32px;font-size:11px" wire:navigate>{{ $returnBadge ? 'Resume' : 'Continue' }}</a>
                     @else
                         <button
                             type="button"
@@ -81,7 +91,7 @@
                 <div class="gr-empty-title">No follow-ups here</div>
                 <p class="gr-empty-body">
                     @if ($type === 'ONBOARDING')
-                        Onboarding follow-ups appear when you pause KYC mid-way.
+                        Onboarding follow-ups appear when you pause KYC, or when approval is sent back / rejected.
                     @elseif ($type === 'VISIT')
                         Visit follow-ups appear when a prospect is Negotiating.
                     @elseif ($type === 'BILLING')

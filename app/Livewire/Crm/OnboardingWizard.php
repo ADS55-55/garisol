@@ -178,26 +178,33 @@ class OnboardingWizard extends Component
         return $this->redirect(route('portal.followups', ['type' => FollowUpType::ONBOARDING->value]));
     }
 
-    public function submit(ApprovalService $approvals, StorageService $storage): void
+    public function submit(ApprovalService $approvals, StorageService $storage)
     {
         $this->authorize('create', \App\Models\Customer::class);
         $this->validateStep(1);
         $this->validateStep(2);
 
-        $payload = $this->form;
+        $payload = $this->normalizedPayload();
         $payload['gst_cert'] = $this->gst_cert;
         $payload['pan_file'] = $this->pan_file;
         $payload['cheque_leaf'] = $this->cheque_leaf;
         $payload['owner_id'] = $payload['owner_id'] ?: auth()->id();
 
-        $validated = Validator::make($payload, (new SubmitOnboardingRequest)->rules())->validate();
+        try {
+            $validated = Validator::make($payload, (new SubmitOnboardingRequest)->rules(), (new SubmitOnboardingRequest)->messages())->validate();
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            // Surface issues on Review — previously errors were invisible here.
+            $this->step = $this->stepForFirstError(array_keys($e->errors()));
+            throw $e;
+        }
+
         unset($validated['gst_cert'], $validated['pan_file'], $validated['cheque_leaf']);
 
         $lead = null;
         if ($this->leadId) {
             $lead = Lead::ownedBy(auth()->user())->findOrFail($this->leadId);
             $this->authorize('update', $lead);
-            abort_unless($lead->status === LeadStatus::OPEN, 422);
+            abort_unless($lead->status === LeadStatus::OPEN, 422, 'This lead is no longer open for onboarding.');
             $validated['lead_id'] = $lead->id;
         }
 
@@ -232,12 +239,69 @@ class OnboardingWizard extends Component
                 'onboarding_draft' => null,
                 'onboarding_resume_step' => null,
             ]);
+
+            // Close any open onboarding chases (pause / sent-back / rejected).
+            Visit::query()
+                ->where('lead_id', $lead->id)
+                ->where('follow_up_type', FollowUpType::ONBOARDING)
+                ->whereNotNull('next_action_date')
+                ->update(['next_action_date' => null]);
         }
 
         $this->submittedApprovalId = $request->id;
-        $this->flash = 'Submitted for approval — no customer has been created yet.';
-        $this->step = 4;
         $this->showFollowUpModal = false;
+        $this->flash = 'Submitted for approval #'.$request->id.' — waiting in Command → Approvals → New customer.';
+
+        if ($this->portalMode) {
+            session()->flash(
+                'portal_flash',
+                'Onboarding submitted. Approval #'.$request->id.' is in Command → Approvals (New customer).'
+            );
+
+            return $this->redirect(route('portal.today'));
+        }
+
+        $this->step = 4;
+    }
+
+    private function normalizedPayload(): array
+    {
+        $payload = $this->form;
+
+        foreach (['gstin', 'pan', 'msme_no', 'email'] as $field) {
+            $value = $payload[$field] ?? null;
+            if (is_string($value)) {
+                $value = trim($value);
+                $payload[$field] = $value === '' ? null : (in_array($field, ['gstin', 'pan'], true) ? strtoupper($value) : $value);
+            }
+        }
+
+        if (isset($payload['payment_term_id']) && $payload['payment_term_id'] === '') {
+            $payload['payment_term_id'] = null;
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @param  list<string>  $errorKeys
+     */
+    private function stepForFirstError(array $errorKeys): int
+    {
+        foreach ($errorKeys as $key) {
+            $field = str_contains($key, '.') ? explode('.', $key)[0] : $key;
+            if (in_array($field, ['name', 'contact_name', 'phone', 'city', 'state_code', 'address', 'gstin', 'pan', 'msme_no', 'email', 'bank_details'], true)) {
+                return 1;
+            }
+            if (in_array($field, ['payment_term_id', 'credit_limit', 'credit_period_days'], true)) {
+                return 2;
+            }
+            if (in_array($field, ['gst_cert', 'pan_file', 'cheque_leaf'], true)) {
+                return 3;
+            }
+        }
+
+        return 4;
     }
 
     public function render()
@@ -270,6 +334,8 @@ class OnboardingWizard extends Component
     private function hydrateFromLead(Lead $lead): void
     {
         $draft = is_array($lead->onboarding_draft) ? $lead->onboarding_draft : [];
+        $return = is_array($draft['_return'] ?? null) ? $draft['_return'] : null;
+        unset($draft['_return']);
 
         $this->form['name'] = $draft['name'] ?? $lead->company_name;
         $this->form['contact_name'] = $draft['contact_name'] ?? $lead->contact_name;
@@ -294,6 +360,14 @@ class OnboardingWizard extends Component
 
         $resume = (int) ($lead->onboarding_resume_step ?: 1);
         $this->step = max(1, min(4, $resume));
+
+        if ($return) {
+            $status = ($return['status'] ?? '') === 'REJECTED' ? 'rejected' : 'sent back';
+            $note = trim((string) ($return['note'] ?? ''));
+            $this->flash = 'Approval #'.($return['approval_id'] ?? '—').' was '.$status
+                .($note !== '' ? ': '.$note : '.')
+                .' Fix the details and submit again.';
+        }
     }
 
     private function persistDraft(int $resumeStep, ?Lead $lead = null): void

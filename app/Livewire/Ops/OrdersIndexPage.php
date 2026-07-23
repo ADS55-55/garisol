@@ -8,6 +8,7 @@ use App\Models\SalesOrder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -21,39 +22,95 @@ class OrdersIndexPage extends Component
 
     public string $workspace = 'OPS';
 
-    public string $statusFilter = '';
+    #[Url(as: 'status', except: 'all', history: true, keep: false)]
+    public string $status = 'all';
 
     public function mount(): void
     {
         $this->authorize('viewAny', SalesOrder::class);
         $this->sortField = 'order_date';
         $this->sortDirection = 'desc';
+        $this->normalizeStatus();
+    }
+
+    public function setStatus(string $status): void
+    {
+        $this->status = $status;
+        $this->normalizeStatus();
+        $this->resetPage();
+    }
+
+    public function updatedStatus(): void
+    {
+        $this->normalizeStatus();
+        $this->resetPage();
     }
 
     public function render()
     {
+        $user = auth()->user();
+        $this->normalizeStatus();
+
+        $base = SalesOrder::query()->ownedBy($user);
+
+        $activeStatuses = [
+            SalesOrderStatus::APPROVED,
+            SalesOrderStatus::PARTIALLY_DISPATCHED,
+            SalesOrderStatus::DISPATCHED,
+        ];
+
+        $counts = [
+            'all' => (clone $base)->count(),
+            'PENDING_APPROVAL' => (clone $base)->where('status', SalesOrderStatus::PENDING_APPROVAL)->count(),
+            'ACTIVE' => (clone $base)->whereIn('status', $activeStatuses)->count(),
+            'INVOICED' => (clone $base)->where('status', SalesOrderStatus::INVOICED)->count(),
+            'CANCELLED' => (clone $base)->where('status', SalesOrderStatus::CANCELLED)->count(),
+        ];
+
         $allowed = ['so_number', 'order_date', 'status', 'grand_total'];
         $sort = in_array($this->sortField, $allowed, true) ? $this->sortField : 'order_date';
 
         $orders = SalesOrder::query()
-            ->ownedBy(auth()->user())
+            ->ownedBy($user)
             ->with(['customer', 'owner'])
-            ->when($this->search, function ($q) {
+            ->when($this->status === 'PENDING_APPROVAL', fn ($q) => $q->where('status', SalesOrderStatus::PENDING_APPROVAL))
+            ->when($this->status === 'ACTIVE', fn ($q) => $q->whereIn('status', $activeStatuses))
+            ->when($this->status === 'INVOICED', fn ($q) => $q->where('status', SalesOrderStatus::INVOICED))
+            ->when($this->status === 'CANCELLED', fn ($q) => $q->where('status', SalesOrderStatus::CANCELLED))
+            ->when($this->search !== '', function ($q) {
                 $term = '%'.$this->search.'%';
                 $q->where(fn ($inner) => $inner
                     ->where('so_number', 'like', $term)
-                    ->orWhereHas('customer', fn ($c) => $c->where('name', 'like', $term)->orWhere('customer_code', 'like', $term)));
+                    ->orWhereHas('customer', fn ($c) => $c
+                        ->where('name', 'like', $term)
+                        ->orWhere('customer_code', 'like', $term)
+                        ->orWhere('city', 'like', $term)));
             })
-            ->when($this->statusFilter !== '', fn ($q) => $q->where('status', $this->statusFilter))
             ->orderBy($sort, $this->sortDirection)
             ->paginate($this->perPage);
 
         return view('livewire.ops.orders-index-page', [
             'orders' => $orders,
-            'statuses' => SalesOrderStatus::cases(),
+            'counts' => $counts,
+            'activeStatus' => $this->status,
+            'statusOptions' => [
+                ['key' => 'all', 'label' => 'All', 'tone' => 'all', 'icon' => 'scroll-text', 'foot' => 'Every SO'],
+                ['key' => 'PENDING_APPROVAL', 'label' => 'Pending approval', 'tone' => 'hold', 'icon' => 'loader-2', 'foot' => 'Needs decision'],
+                ['key' => 'ACTIVE', 'label' => 'Running', 'tone' => 'active', 'icon' => 'truck', 'foot' => 'Approved → dispatch'],
+                ['key' => 'INVOICED', 'label' => 'Invoiced', 'tone' => 'converted', 'icon' => 'receipt', 'foot' => 'Billed'],
+                ['key' => 'CANCELLED', 'label' => 'Cancelled', 'tone' => 'blacklist', 'icon' => 'x-circle', 'foot' => 'Stopped'],
+            ],
         ])->layoutData([
             'workspace' => $this->workspace,
             'title' => 'Sales Orders',
         ]);
+    }
+
+    private function normalizeStatus(): void
+    {
+        $allowed = ['all', 'PENDING_APPROVAL', 'ACTIVE', 'INVOICED', 'CANCELLED'];
+        if (! in_array($this->status, $allowed, true)) {
+            $this->status = 'all';
+        }
     }
 }

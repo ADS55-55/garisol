@@ -18,7 +18,7 @@ class SubmitOnboardingRequest extends FormRequest
         return [
             'lead_id' => ['nullable', 'exists:leads,id'],
             'name' => ['required', 'string', 'max:190'],
-            'gstin' => ['nullable', 'string', 'size:15', new Gstin],
+            'gstin' => ['nullable', 'string', 'max:15', new Gstin],
             'pan' => ['nullable', 'string', 'max:10', 'regex:/^[A-Z]{5}[0-9]{4}[A-Z]$/'],
             'msme_no' => ['nullable', 'string', 'max:40'],
             'address' => ['required', 'string'],
@@ -44,7 +44,19 @@ class SubmitOnboardingRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'pan.regex' => 'Enter a valid PAN (e.g. ABCDE1234F).',
+            'pan.regex' => 'Enter a valid PAN (e.g. ABCDE1234F), or leave it blank.',
+            'gstin.max' => 'GSTIN must be 15 characters, or leave it blank.',
         ];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $nullable = ['gstin', 'pan', 'msme_no', 'email'];
+        $merged = [];
+        foreach ($nullable as $field) {
+            $value = $this->input($field);
+            $merged[$field] = is_string($value) && trim($value) === '' ? null : (is_string($value) ? strtoupper(trim($value)) : $value);
+        }
+        $this->merge($merged);
     }
 }

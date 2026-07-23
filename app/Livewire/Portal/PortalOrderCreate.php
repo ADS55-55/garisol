@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Portal;
 
+use App\Services\CreditService;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 
@@ -47,17 +48,17 @@ class PortalOrderCreate extends \App\Livewire\Ops\OrdersCreatePage
             throw \Illuminate\Validation\ValidationException::withMessages(['customer_id' => $e->getMessage()]);
         }
 
-        session()->flash('status', "Order {$order->so_number} placed — {$order->status->value}.");
+        session()->flash(
+            'portal_flash',
+            "Order {$order->so_number} placed — {$order->status->value}. It appears on Sales Orders."
+        );
         $this->redirect(route('portal.orders.show', $order), navigate: true);
     }
 
-    public function render(\App\Services\CreditService $credit)
+    public function render(CreditService $credit)
     {
-        // Force portal layout by overriding parent
-        $view = parent::render($credit);
-        $view->layout('layouts.portal');
-        $view->layoutData(['title' => 'New Order']);
-
-        return $view;
+        return view('livewire.portal.order-create-page', $this->createViewData($credit))
+            ->layout('layouts.portal')
+            ->layoutData(['title' => 'New Order']);
     }
 }

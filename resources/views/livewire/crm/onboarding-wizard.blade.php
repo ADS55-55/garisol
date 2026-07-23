@@ -66,8 +66,18 @@
                     @error('form.name') <div class="gr-error">{{ $message }}</div> @enderror
                 </div>
                 <div class="portal-onboard-trio">
-                    <div><label class="gr-label">GSTIN</label><input class="gr-input" wire:model.live="form.gstin"></div>
-                    <div><label class="gr-label">PAN</label><input class="gr-input" wire:model.live="form.pan"></div>
+                    <div>
+                        <label class="gr-label">GSTIN</label>
+                        <input class="gr-input" wire:model.live="form.gstin" placeholder="15 chars or leave blank">
+                        @error('gstin') <div class="gr-error">{{ $message }}</div> @enderror
+                        @error('form.gstin') <div class="gr-error">{{ $message }}</div> @enderror
+                    </div>
+                    <div>
+                        <label class="gr-label">PAN</label>
+                        <input class="gr-input" wire:model.live="form.pan" placeholder="Optional">
+                        @error('pan') <div class="gr-error">{{ $message }}</div> @enderror
+                        @error('form.pan') <div class="gr-error">{{ $message }}</div> @enderror
+                    </div>
                     <div><label class="gr-label">MSME</label><input class="gr-input" wire:model.live="form.msme_no"></div>
                 </div>
                 <div>
@@ -144,7 +154,19 @@
 
         @if ($step === 4)
             <div class="{{ $portalMode ? 'portal-flow-card' : 'gr-card' }}">
-                <div class="gr-risk-strip">Submitting will open a NEW_CUSTOMER approval. No customer code is issued until approval completes.</div>
+                <div class="gr-risk-strip">Submitting will open a NEW_CUSTOMER approval in Command → Approvals. No customer code is issued until approval completes.</div>
+
+                @if ($errors->any())
+                    <div class="gr-flash" style="margin:12px 0;border-color:rgba(220,90,90,.45);background:rgba(220,90,90,.12)">
+                        Fix these before submitting:
+                        <ul style="margin:8px 0 0;padding-left:18px">
+                            @foreach ($errors->all() as $message)
+                                <li style="font-size:12px">{{ $message }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
                 <div class="gr-delta">
                     <div class="gr-delta-pane">
                         <div class="gr-kpi-label" style="margin-bottom:8px">KYC</div>

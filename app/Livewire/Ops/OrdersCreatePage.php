@@ -151,6 +151,14 @@ class OrdersCreatePage extends Component
 
     public function render(CreditService $credit)
     {
+        return view('livewire.ops.orders-create-page', $this->createViewData($credit))->layoutData([
+            'workspace' => $this->workspace,
+            'title' => 'New Sales Order',
+        ]);
+    }
+
+    protected function createViewData(CreditService $credit): array
+    {
         $customers = Customer::query()
             ->ownedBy(auth()->user())
             ->orderBy('name')
@@ -220,7 +228,7 @@ class OrdersCreatePage extends Component
             $creditTone = 'warn';
         }
 
-        return view('livewire.ops.orders-create-page', [
+        return [
             'customers' => $customers,
             'products' => $products,
             'creditInfo' => $creditInfo,
@@ -232,9 +240,6 @@ class OrdersCreatePage extends Component
             'lineHints' => $lineHints,
             'runningTaxable' => round($runningTaxable, 2),
             'runningGst' => round($runningGst, 2),
-        ])->layoutData([
-            'workspace' => $this->workspace,
-            'title' => 'New Sales Order',
-        ]);
+        ];
     }
 }

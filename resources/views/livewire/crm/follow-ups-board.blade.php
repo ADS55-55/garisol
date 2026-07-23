@@ -72,9 +72,21 @@
                             @endif
                         </td>
                         <td>
+                            @php
+                                $returnBadge = null;
+                                $response = (string) ($visit->customer_response ?? '');
+                                if (str_contains($response, 'NEW_CUSTOMER SENT_BACK')) {
+                                    $returnBadge = 'Sent back';
+                                } elseif (str_contains($response, 'NEW_CUSTOMER REJECTED')) {
+                                    $returnBadge = 'Rejected';
+                                }
+                            @endphp
                             <span class="fu-type fu-type--{{ strtolower($type?->value ?? 'visit') }}">
                                 {{ $type?->label() ?? 'Visit' }}
                             </span>
+                            @if ($returnBadge)
+                                <span class="fu-return {{ $returnBadge === 'Rejected' ? 'is-rejected' : 'is-sent-back' }}" style="margin-left:6px">{{ $returnBadge }}</span>
+                            @endif
                         </td>
                         <td>
                             <div class="fu-action">{{ $visit->next_action ?: 'Follow up' }}</div>
@@ -95,7 +107,7 @@
                                     class="gr-btn primary"
                                     style="height:30px;font-size:11px"
                                     wire:navigate
-                                >Continue</a>
+                                >{{ $returnBadge ? 'Resume' : 'Continue' }}</a>
                             @else
                                 <button
                                     type="button"
@@ -116,7 +128,7 @@
                             @if ($type === 'BILLING')
                                 Billing follow-ups will appear here when payment chases are logged.
                             @elseif ($type === 'ONBOARDING')
-                                Onboarding follow-ups appear when an agent pauses KYC mid-way.
+                                Onboarding follow-ups appear when an agent pauses KYC, or when approval is sent back / rejected.
                             @elseif ($type === 'VISIT')
                                 Visit follow-ups appear when a prospect is marked Negotiating.
                             @endif

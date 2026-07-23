@@ -4,6 +4,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ShellController;
 use App\Livewire\Admin\MastersPage;
 use App\Livewire\Admin\UsersPage;
+use App\Livewire\Command\ApprovalDetailPage;
 use App\Livewire\Command\ApprovalsPage;
 use App\Livewire\Command\OverviewPage;
 use App\Livewire\Command\PerformanceBoardPage;
@@ -33,6 +34,7 @@ use App\Livewire\Ops\OrdersIndexPage;
 use App\Livewire\Ops\OutwardPage;
 use App\Livewire\Ops\ReceiptsPage;
 use App\Livewire\Ops\ReceivablesPage;
+use App\Livewire\Portal\PortalCollectPaymentPage;
 use App\Livewire\Portal\PortalCustomerShow;
 use App\Livewire\Portal\PortalCustomersPage;
 use App\Livewire\Portal\PortalFollowUpsPage;
@@ -43,6 +45,7 @@ use App\Livewire\Portal\PortalNotificationsPage;
 use App\Livewire\Portal\PortalOrderCreate;
 use App\Livewire\Portal\PortalOrderShow;
 use App\Livewire\Portal\PortalOrdersPage;
+use App\Livewire\Portal\PortalRelationshipVisitPage;
 use App\Livewire\Portal\PortalTargetsPage;
 use App\Livewire\Portal\PortalTodayPage;
 use App\Livewire\Portal\PortalVisitsPage;
@@ -75,6 +78,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/overview', OverviewPage::class)->name('overview');
         Route::get('/approvals', ApprovalsPage::class)
             ->middleware('permission:approvals.view')->name('approvals');
+        Route::get('/approvals/{approval}', ApprovalDetailPage::class)
+            ->middleware('permission:approvals.view')->name('approvals.show');
         Route::get('/targets', TargetsPage::class)
             ->middleware('permission:targets.view')->name('targets');
         Route::get('/performance', PerformanceBoardPage::class)
@@ -168,6 +173,10 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('permission:customers.create')->name('onboarding');
         Route::get('/customers', PortalCustomersPage::class)
             ->middleware('permission:customers.view')->name('customers');
+        Route::get('/customers/{customer}/collect-payment', PortalCollectPaymentPage::class)
+            ->middleware('permission:customers.view')->name('customers.collect');
+        Route::get('/customers/{customer}/relationship', PortalRelationshipVisitPage::class)
+            ->middleware('permission:visits.create')->name('customers.relationship');
         Route::get('/customers/{customer}', PortalCustomerShow::class)
             ->middleware('permission:customers.view')->name('customers.show');
         Route::get('/visits', PortalVisitsPage::class)

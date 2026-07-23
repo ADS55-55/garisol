@@ -5,6 +5,7 @@ namespace App\Livewire\Ops;
 use App\Enums\SalesOrderStatus;
 use App\Http\Requests\Ops\CancelSalesOrderRequest;
 use App\Models\SalesOrder;
+use App\Services\CreditService;
 use App\Services\OrderService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\Validator;
@@ -29,7 +30,7 @@ class OrderDetailPage extends Component
     {
         $this->authorize('view', $order);
         $this->order = $order->load([
-            'customer',
+            'customer.paymentTerm',
             'owner',
             'lines.product',
             'dispatches',
@@ -47,7 +48,7 @@ class OrderDetailPage extends Component
 
         try {
             $this->order = $orders->cancel($this->order, auth()->user())->load([
-                'customer',
+                'customer.paymentTerm',
                 'owner',
                 'lines.product',
                 'dispatches',
@@ -63,7 +64,7 @@ class OrderDetailPage extends Component
         $this->flash = 'Order cancelled. Open approval requests were closed.';
     }
 
-    public function render(OrderService $orders)
+    public function render(OrderService $orders, CreditService $credit)
     {
         $tax = $orders->taxSplit($this->order);
         $canCancel = in_array($this->order->status, [
@@ -71,10 +72,38 @@ class OrderDetailPage extends Component
             SalesOrderStatus::PENDING_APPROVAL,
         ], true);
 
+        $customer = $this->order->customer;
+        $creditInfo = $customer
+            ? $credit->outstanding($customer)
+            : [
+                'outstanding' => 0.0,
+                'credit_limit' => 0.0,
+                'available_credit' => 0.0,
+                'overdue_days' => 0,
+            ];
+
+        $orderTotal = (float) $this->order->grand_total;
+        // Credit snapshot for review: outstanding already may include this order if booked;
+        // show order total separately so approver sees the ask clearly.
+        $limit = (float) ($creditInfo['credit_limit'] ?? 0);
+        $outstanding = (float) ($creditInfo['outstanding'] ?? 0);
+        $usagePct = $limit > 0 ? round(($outstanding / $limit) * 100, 1) : ($outstanding > 0 ? 999 : 0);
+        $creditTone = $usagePct >= 100 ? 'danger' : ($usagePct >= 90 ? 'warn' : 'ok');
+
+        $openApprovals = $this->order->approvalRequests
+            ->filter(fn ($r) => in_array($r->status->value, ['PENDING_L1', 'PENDING_L2'], true))
+            ->values();
+
         return view('livewire.ops.order-detail-page', [
             'tax' => $tax,
             'canCancel' => $canCancel,
             'approvals' => $this->order->approvalRequests->sortBy('created_at'),
+            'openApprovals' => $openApprovals,
+            'creditInfo' => $creditInfo,
+            'orderTotal' => $orderTotal,
+            'usagePct' => $usagePct,
+            'creditTone' => $creditTone,
+            'needsDecision' => $this->order->status === SalesOrderStatus::PENDING_APPROVAL,
         ])->layoutData([
             'workspace' => $this->workspace,
             'title' => $this->order->so_number,

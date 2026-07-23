@@ -8,12 +8,31 @@
         <a href="{{ route('portal.customers') }}" class="gr-btn">Back</a>
     </div>
 
-    <div class="gr-row" style="margin-bottom:12px;gap:6px;flex-wrap:wrap">
-        @can('create', App\Models\Visit::class)
-            <button type="button" class="gr-btn primary" onclick="Livewire.dispatch('open-log-visit', { customerId: {{ $customer->id }} })">Log visit</button>
-        @endcan
+    <div class="portal-exist-actions">
         @can('create', App\Models\SalesOrder::class)
-            <a href="{{ route('portal.orders.create', ['customer' => $customer->id]) }}" class="gr-btn">New order</a>
+            <a href="{{ route('portal.orders.create', ['customer' => $customer->id]) }}" class="portal-exist-action" wire:navigate>
+                <span class="portal-exist-action-icon"><i data-lucide="package"></i></span>
+                <span class="portal-exist-action-text">
+                    <strong>New order</strong>
+                    <small>Select items or upload a paper order</small>
+                </span>
+            </a>
+        @endcan
+        <a href="{{ route('portal.customers.collect', $customer) }}" class="portal-exist-action" wire:navigate>
+            <span class="portal-exist-action-icon"><i data-lucide="wallet-cards"></i></span>
+            <span class="portal-exist-action-text">
+                <strong>Collect payment</strong>
+                <small>Against a running order</small>
+            </span>
+        </a>
+        @can('create', App\Models\Visit::class)
+            <a href="{{ route('portal.customers.relationship', $customer) }}" class="portal-exist-action" wire:navigate>
+                <span class="portal-exist-action-icon"><i data-lucide="message-circle"></i></span>
+                <span class="portal-exist-action-text">
+                    <strong>Relationship visit</strong>
+                    <small>Check-in / follow-up only</small>
+                </span>
+            </a>
         @endcan
     </div>
 

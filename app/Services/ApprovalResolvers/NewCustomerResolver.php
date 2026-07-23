@@ -4,27 +4,30 @@ namespace App\Services\ApprovalResolvers;
 
 use App\Enums\ApprovalStatus;
 use App\Enums\CustomerStatus;
+use App\Enums\FollowUpType;
 use App\Enums\LeadStatus;
+use App\Enums\VisitOutcome;
+use App\Enums\VisitType;
 use App\Models\ApprovalRequest;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\Visit;
+use App\Models\User;
 use App\Services\NumberSeriesService;
+use App\Services\VisitService;
 use Illuminate\Support\Facades\DB;
 
 class NewCustomerResolver implements ApprovalResolver
 {
-    public function __construct(private readonly NumberSeriesService $numbers) {}
+    public function __construct(
+        private readonly NumberSeriesService $numbers,
+        private readonly VisitService $visits,
+    ) {}
 
     public function resolve(ApprovalRequest $request): void
     {
         if ($request->status === ApprovalStatus::REJECTED || $request->status === ApprovalStatus::SENT_BACK) {
-            $leadId = $request->payload['lead_id'] ?? $request->entity_id;
-            if ($leadId && $request->entity_type === Lead::class) {
-                Lead::query()->whereKey($leadId)->update(['status' => LeadStatus::OPEN]);
-            } elseif ($leadId) {
-                Lead::query()->whereKey($leadId)->update(['status' => LeadStatus::OPEN]);
-            }
+            $this->returnToAgent($request);
 
             return;
         }
@@ -85,6 +88,79 @@ class NewCustomerResolver implements ApprovalResolver
                 'entity_type' => Customer::class,
                 'entity_id' => $customer->id,
             ])->save();
+        });
+    }
+
+    private function returnToAgent(ApprovalRequest $request): void
+    {
+        $payload = $request->payload ?? [];
+        $leadId = $payload['lead_id'] ?? ($request->entity_type === Lead::class ? $request->entity_id : null);
+
+        if (! $leadId) {
+            return;
+        }
+
+        $lead = Lead::query()->find($leadId);
+        if (! $lead) {
+            return;
+        }
+
+        $note = trim((string) ($request->l2_note ?: $request->l1_note ?: ''));
+        $sentBack = $request->status === ApprovalStatus::SENT_BACK;
+        $nextAction = $sentBack
+            ? ('Fix and resubmit'.($note !== '' ? ': '.$note : ''))
+            : ('Onboarding rejected'.($note !== '' ? ': '.$note : ''));
+
+        $draft = $payload;
+        unset($draft['lead_id']);
+        $draft['_return'] = [
+            'status' => $request->status->value,
+            'approval_id' => $request->id,
+            'note' => $note !== '' ? $note : null,
+        ];
+
+        $agentId = (int) ($payload['owner_id'] ?? $request->requested_by_id);
+        $actor = User::query()->find($agentId) ?? $request->requestedBy;
+        if (! $actor) {
+            $lead->update([
+                'status' => LeadStatus::OPEN,
+                'onboarding_draft' => $draft,
+                'onboarding_resume_step' => 4,
+            ]);
+
+            return;
+        }
+
+        DB::transaction(function () use ($lead, $draft, $request, $actor, $agentId, $nextAction, $note, $sentBack) {
+            $lead->update([
+                'status' => LeadStatus::OPEN,
+                'onboarding_draft' => $draft,
+                'onboarding_resume_step' => 4,
+            ]);
+
+            $parentVisitId = Visit::query()
+                ->where('lead_id', $lead->id)
+                ->latest('id')
+                ->value('id');
+
+            $this->visits->log($actor, [
+                'lead_id' => $lead->id,
+                'parent_visit_id' => $parentVisitId,
+                'visit_type' => VisitType::FOLLOW_UP,
+                'visit_date' => now(),
+                'customer_response' => sprintf(
+                    'NEW_CUSTOMER %s #%d%s',
+                    $sentBack ? 'SENT_BACK' : 'REJECTED',
+                    $request->id,
+                    $note !== '' ? ' — '.$note : ''
+                ),
+                'outcome' => VisitOutcome::DEFERRED,
+                'products_discussed' => $lead->products_discussed ?? [],
+                'next_action' => $nextAction,
+                'next_action_date' => now()->toDateString(),
+                'follow_up_owner_id' => $agentId,
+                'follow_up_type' => FollowUpType::ONBOARDING,
+            ]);
         });
     }
 }

@@ -38,12 +38,22 @@ class ApprovalResolvedNotification extends Notification
             default => "Your {$type} request #{$this->request->id} was updated.",
         };
 
-        return [
+        $leadId = $this->request->payload['lead_id']
+            ?? ($this->request->entity_type === \App\Models\Lead::class ? $this->request->entity_id : null);
+
+        $payload = [
             'title' => $title,
             'message' => $message,
             'approval_id' => $this->request->id,
             'type' => $type,
             'status' => $status->value,
         ];
+
+        if ($leadId && in_array($status, [ApprovalStatus::REJECTED, ApprovalStatus::SENT_BACK], true)) {
+            $payload['lead_id'] = (int) $leadId;
+            $payload['url'] = route('portal.onboarding', $leadId);
+        }
+
+        return $payload;
     }
 }
