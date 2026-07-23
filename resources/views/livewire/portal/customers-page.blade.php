@@ -1,8 +1,11 @@
 <section class="portal-pad">
-    <div class="gr-between" style="margin-bottom:12px">
-        <h1 class="gr-heading" style="font-size:22px;margin:0">My customers</h1>
+    <div class="gr-between" style="margin-bottom:12px;align-items:flex-start">
+        <div>
+            <h1 class="gr-heading" style="font-size:22px;margin:0">My customers</h1>
+            <p class="gr-muted" style="margin:6px 0 0;font-size:12px">Only accounts assigned to you.</p>
+        </div>
     </div>
-    <input type="search" class="gr-input" style="margin-bottom:12px" placeholder="Search…" wire:model.live.debounce.300ms="search">
+    <input type="search" class="gr-input" style="margin-bottom:12px" placeholder="Search your customers…" wire:model.live.debounce.300ms="search">
 
     <div class="portal-list">
         @forelse ($customers as $customer)

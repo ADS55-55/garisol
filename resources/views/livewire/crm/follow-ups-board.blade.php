@@ -1,11 +1,13 @@
 <section class="gr-content fu-page">
     <div class="fu-head">
         <div>
-            <h1 class="gr-heading">Follow-ups</h1>
-            <p class="gr-subheading">Visit, billing, and onboarding chases — filtered by type, sorted by due date.</p>
+            <h1 class="gr-heading" style="margin:0">Follow-ups</h1>
+            <p class="gr-subheading" style="margin:6px 0 0">Visit, billing, and onboarding chases — filtered by type and due date.</p>
         </div>
         @can('create', App\Models\Visit::class)
-            <button type="button" class="gr-btn primary" onclick="Livewire.dispatch('open-log-visit')">Log visit</button>
+            <button type="button" class="gr-btn primary fu-log-btn" onclick="Livewire.dispatch('open-log-visit')">
+                <i data-lucide="plus"></i> Log visit
+            </button>
         @endcan
     </div>
 
@@ -13,22 +15,66 @@
         <div class="gr-flash">{{ $flash }}</div>
     @endif
 
-    <div class="fu-filters">
-        @foreach ($typeOptions as $option)
-            <a
-                href="{{ route('crm.followups', array_filter(['type' => $option['value'] ?: null])) }}"
-                class="fu-chip {{ $type === $option['value'] ? 'is-active' : '' }} fu-chip--{{ strtolower($option['value'] ?: 'all') }}"
-                wire:navigate
-                title="{{ $option['hint'] }}"
+    <div class="leads-kpi-grid fu-kpi-grid">
+        @foreach ($dueKpis as $kpi)
+            <button
+                type="button"
+                class="leads-kpi {{ $dueFilter === $kpi['key'] ? 'is-active' : '' }} tone-{{ $kpi['tone'] }}"
+                wire:click="setDueFilter('{{ $kpi['key'] }}')"
             >
-                <span>{{ $option['label'] }}</span>
-                <strong>{{ $counts[$option['value']] ?? 0 }}</strong>
-            </a>
+                <div class="leads-kpi-top">
+                    <span class="leads-kpi-label">{{ $kpi['label'] }}</span>
+                    <span class="leads-kpi-icon"><i data-lucide="{{ $kpi['icon'] }}"></i></span>
+                </div>
+                <div class="leads-kpi-value">{{ number_format($kpi['value']) }}</div>
+                <div class="leads-kpi-foot">{{ $dueFilter === $kpi['key'] ? 'Showing now' : $kpi['foot'] }}</div>
+            </button>
         @endforeach
-        <div class="fu-search">
-            <i data-lucide="search"></i>
-            <input class="gr-input" type="search" wire:model.live.debounce.250ms="search" placeholder="Search company or action…">
+    </div>
+
+    <div class="fu-toolbar">
+        <div class="leads-filter-row">
+            @foreach ($typeOptions as $option)
+                <button
+                    type="button"
+                    class="leads-filter-btn {{ $type === $option['value'] ? 'is-active' : '' }}"
+                    wire:click="setType('{{ $option['value'] === '' ? 'all' : $option['value'] }}')"
+                    title="{{ $option['hint'] }}"
+                >
+                    {{ $option['label'] }}
+                    <strong style="margin-left:6px;opacity:.8">{{ $counts[$option['value']] ?? 0 }}</strong>
+                </button>
+            @endforeach
         </div>
+        <div class="leads-search-wrap">
+            <i data-lucide="search"></i>
+            <input
+                type="search"
+                class="leads-search"
+                placeholder="Search company or action…"
+                wire:model.live.debounce.250ms="search"
+            >
+        </div>
+    </div>
+
+    <div class="fu-people-bar">
+        <div class="leads-filter-row">
+            <button type="button" class="leads-filter-btn {{ $activeRole === 'all' ? 'is-active' : '' }}" wire:click="setRole('all')">All people</button>
+            <button type="button" class="leads-filter-btn {{ $activeRole === 'AGENT' ? 'is-active' : '' }}" wire:click="setRole('AGENT')">Field agents</button>
+            <button type="button" class="leads-filter-btn {{ $activeRole === 'IN_HOUSE_SALES' ? 'is-active' : '' }}" wire:click="setRole('IN_HOUSE_SALES')">In-house</button>
+        </div>
+        <div class="fu-person-select">
+            <label class="gr-label">{{ $activeRole === 'IN_HOUSE_SALES' ? 'In-house agent' : ($activeRole === 'AGENT' ? 'Agent' : 'Person') }}</label>
+            <select class="gr-input sm" wire:model.live="filterPerson">
+                <option value="">Anyone</option>
+                @foreach ($people as $person)
+                    <option value="{{ $person->id }}">{{ $person->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        @if ($activeRole !== 'all' || $filterPerson !== '')
+            <button type="button" class="gr-btn" style="height:34px;font-size:11px;align-self:end" wire:click="clearPeopleFilters">Clear people</button>
+        @endif
     </div>
 
     <div class="fu-table-wrap">
@@ -62,7 +108,14 @@
                             $status = 'Due soon';
                             $statusClass = 'soon';
                         }
-                        $type = $visit->follow_up_type;
+                        $fuType = $visit->follow_up_type;
+                        $returnBadge = null;
+                        $response = (string) ($visit->customer_response ?? '');
+                        if (str_contains($response, 'NEW_CUSTOMER SENT_BACK')) {
+                            $returnBadge = 'Sent back';
+                        } elseif (str_contains($response, 'NEW_CUSTOMER REJECTED')) {
+                            $returnBadge = 'Rejected';
+                        }
                     @endphp
                     <tr wire:key="fu-row-{{ $visit->id }}">
                         <td>
@@ -72,17 +125,8 @@
                             @endif
                         </td>
                         <td>
-                            @php
-                                $returnBadge = null;
-                                $response = (string) ($visit->customer_response ?? '');
-                                if (str_contains($response, 'NEW_CUSTOMER SENT_BACK')) {
-                                    $returnBadge = 'Sent back';
-                                } elseif (str_contains($response, 'NEW_CUSTOMER REJECTED')) {
-                                    $returnBadge = 'Rejected';
-                                }
-                            @endphp
-                            <span class="fu-type fu-type--{{ strtolower($type?->value ?? 'visit') }}">
-                                {{ $type?->label() ?? 'Visit' }}
+                            <span class="fu-type fu-type--{{ strtolower($fuType?->value ?? 'visit') }}">
+                                {{ $fuType?->label() ?? 'Visit' }}
                             </span>
                             @if ($returnBadge)
                                 <span class="fu-return {{ $returnBadge === 'Rejected' ? 'is-rejected' : 'is-sent-back' }}" style="margin-left:6px">{{ $returnBadge }}</span>
@@ -131,6 +175,8 @@
                                 Onboarding follow-ups appear when an agent pauses KYC, or when approval is sent back / rejected.
                             @elseif ($type === 'VISIT')
                                 Visit follow-ups appear when a prospect is marked Negotiating.
+                            @elseif ($dueFilter === 'overdue')
+                                Nothing overdue right now.
                             @endif
                         </td>
                     </tr>

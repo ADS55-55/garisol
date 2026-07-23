@@ -30,6 +30,17 @@ class FollowUpsBoard extends Component
     #[Url(as: 'type', except: '')]
     public string $type = '';
 
+    /** @var string all|overdue|today|soon */
+    #[Url(as: 'due', except: 'all', history: true, keep: false)]
+    public string $dueFilter = 'all';
+
+    /** @var string all|AGENT|IN_HOUSE_SALES */
+    #[Url(as: 'role', except: 'all', history: true, keep: false)]
+    public string $filterRole = 'all';
+
+    #[Url(as: 'person', except: '', history: true, keep: false)]
+    public string $filterPerson = '';
+
     public string $search = '';
 
     public ?int $reassignVisitId = null;
@@ -43,17 +54,58 @@ class FollowUpsBoard extends Component
         if ($this->type !== '' && FollowUpType::tryFrom($this->type) === null) {
             $this->type = '';
         }
+
+        $this->normalizeDueFilter();
+        $this->normalizeRole();
+    }
+
+    public function setDueFilter(string $due): void
+    {
+        $this->dueFilter = $due;
+        $this->normalizeDueFilter();
+    }
+
+    public function setType(string $type): void
+    {
+        $this->type = $type === 'all' ? '' : $type;
+        if ($this->type !== '' && FollowUpType::tryFrom($this->type) === null) {
+            $this->type = '';
+        }
+    }
+
+    public function setRole(string $role): void
+    {
+        $this->filterRole = $role;
+        $this->normalizeRole();
+        $this->filterPerson = '';
+    }
+
+    public function clearPeopleFilters(): void
+    {
+        $this->filterRole = 'all';
+        $this->filterPerson = '';
+    }
+
+    public function updatedSearch(): void
+    {
+        // Live search — render refreshes automatically.
+    }
+
+    public function updatedDueFilter(): void
+    {
+        $this->normalizeDueFilter();
+    }
+
+    public function updatedFilterRole(): void
+    {
+        $this->normalizeRole();
+        $this->filterPerson = '';
     }
 
     #[On('visit-logged')]
     public function onVisitLogged(): void
     {
         $this->flash = 'Follow-up completed with a new visit.';
-    }
-
-    public function updatedSearch(): void
-    {
-        // Live search — render refreshes automatically.
     }
 
     public function openReassign(int $visitId): void
@@ -83,12 +135,40 @@ class FollowUpsBoard extends Component
 
     public function render(VisitService $visits)
     {
+        $this->normalizeDueFilter();
+        $this->normalizeRole();
         $today = Carbon::today();
-        $query = $visits->followUpQuery(auth()->user())->orderBy('next_action_date');
+        $soonEnd = $today->copy()->addDays(7);
+        $base = $visits->followUpQuery(auth()->user())->with(['by', 'customer', 'lead', 'followUpOwner']);
+
+        $allRows = (clone $base)->orderBy('next_action_date')->get();
+
+        $dueCounts = [
+            'all' => $allRows->count(),
+            'overdue' => $allRows->filter(fn (Visit $v) => $v->next_action_date && $v->next_action_date->startOfDay()->lt($today))->count(),
+            'today' => $allRows->filter(fn (Visit $v) => $v->next_action_date && $v->next_action_date->startOfDay()->equalTo($today))->count(),
+            'soon' => $allRows->filter(function (Visit $v) use ($today, $soonEnd) {
+                $due = $v->next_action_date?->startOfDay();
+
+                return $due && $due->gt($today) && $due->lte($soonEnd);
+            })->count(),
+        ];
+
+        $typeCounts = [
+            '' => (clone $base)->count(),
+            FollowUpType::VISIT->value => (clone $base)->where('follow_up_type', FollowUpType::VISIT)->count(),
+            FollowUpType::BILLING->value => (clone $base)->where('follow_up_type', FollowUpType::BILLING)->count(),
+            FollowUpType::ONBOARDING->value => (clone $base)->where('follow_up_type', FollowUpType::ONBOARDING)->count(),
+        ];
+
+        $query = clone $base;
+        $query->orderBy('next_action_date');
 
         if ($this->type !== '') {
             $query->where('follow_up_type', $this->type);
         }
+
+        $this->applyPeopleFilters($query);
 
         if (trim($this->search) !== '') {
             $term = '%'.trim($this->search).'%';
@@ -103,24 +183,54 @@ class FollowUpsBoard extends Component
             });
         }
 
-        $rows = $query->get();
+        $rows = $query->get()->filter(function (Visit $visit) use ($today, $soonEnd) {
+            $due = $visit->next_action_date?->startOfDay();
 
-        $counts = [
-            '' => $visits->followUpQuery(auth()->user())->count(),
-            FollowUpType::VISIT->value => $visits->followUpQuery(auth()->user())->where('follow_up_type', FollowUpType::VISIT)->count(),
-            FollowUpType::BILLING->value => $visits->followUpQuery(auth()->user())->where('follow_up_type', FollowUpType::BILLING)->count(),
-            FollowUpType::ONBOARDING->value => $visits->followUpQuery(auth()->user())->where('follow_up_type', FollowUpType::ONBOARDING)->count(),
-        ];
+            return match ($this->dueFilter) {
+                'overdue' => $due && $due->lt($today),
+                'today' => $due && $due->equalTo($today),
+                'soon' => $due && $due->gt($today) && $due->lte($soonEnd),
+                default => true,
+            };
+        })->values();
+
+        $agents = User::query()
+            ->where('user_type', UserType::AGENT)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'user_type']);
+
+        $inHouse = User::query()
+            ->where('user_type', UserType::IN_HOUSE_SALES)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'user_type']);
+
+        $people = match ($this->filterRole) {
+            'AGENT' => $agents,
+            'IN_HOUSE_SALES' => $inHouse,
+            default => $agents->concat($inHouse)->sortBy('name')->values(),
+        };
 
         return view('livewire.crm.follow-ups-board', [
             'rows' => $rows,
             'today' => $today,
-            'counts' => $counts,
+            'counts' => $typeCounts,
+            'dueCounts' => $dueCounts,
+            'dueFilter' => $this->dueFilter,
+            'activeRole' => $this->filterRole,
+            'people' => $people,
             'typeOptions' => [
                 ['value' => '', 'label' => 'All', 'hint' => 'Every open follow-up'],
                 ['value' => FollowUpType::VISIT->value, 'label' => 'Visit', 'hint' => FollowUpType::VISIT->hint()],
                 ['value' => FollowUpType::BILLING->value, 'label' => 'Billing', 'hint' => FollowUpType::BILLING->hint()],
                 ['value' => FollowUpType::ONBOARDING->value, 'label' => 'Onboarding', 'hint' => FollowUpType::ONBOARDING->hint()],
+            ],
+            'dueKpis' => [
+                ['key' => 'all', 'label' => 'Total open', 'tone' => 'all', 'icon' => 'layers', 'foot' => 'All chases', 'value' => $dueCounts['all']],
+                ['key' => 'overdue', 'label' => 'Overdue', 'tone' => 'blacklist', 'icon' => 'x-circle', 'foot' => 'Past due', 'value' => $dueCounts['overdue']],
+                ['key' => 'today', 'label' => 'Due today', 'tone' => 'hold', 'icon' => 'calendar-days', 'foot' => 'Act now', 'value' => $dueCounts['today']],
+                ['key' => 'soon', 'label' => 'Due soon', 'tone' => 'open', 'icon' => 'bell', 'foot' => 'Next 7 days', 'value' => $dueCounts['soon']],
             ],
             'isSalesHead' => $this->isSalesHead(),
             'salesUsers' => User::query()
@@ -132,6 +242,53 @@ class FollowUpsBoard extends Component
             'workspace' => $this->workspace,
             'title' => 'Follow-Ups',
         ]);
+    }
+
+    private function applyPeopleFilters($query): void
+    {
+        if ($this->filterPerson !== '') {
+            $personId = (int) $this->filterPerson;
+            $query->where(function ($q) use ($personId) {
+                $q->where('follow_up_owner_id', $personId)
+                    ->orWhere(function ($inner) use ($personId) {
+                        $inner->whereNull('follow_up_owner_id')->where('by_id', $personId);
+                    });
+            });
+
+            return;
+        }
+
+        if ($this->filterRole === 'AGENT') {
+            $query->where(function ($q) {
+                $q->whereHas('followUpOwner', fn ($u) => $u->where('user_type', UserType::AGENT))
+                    ->orWhere(function ($inner) {
+                        $inner->whereNull('follow_up_owner_id')
+                            ->whereHas('by', fn ($u) => $u->where('user_type', UserType::AGENT));
+                    });
+            });
+        } elseif ($this->filterRole === 'IN_HOUSE_SALES') {
+            $query->where(function ($q) {
+                $q->whereHas('followUpOwner', fn ($u) => $u->where('user_type', UserType::IN_HOUSE_SALES))
+                    ->orWhere(function ($inner) {
+                        $inner->whereNull('follow_up_owner_id')
+                            ->whereHas('by', fn ($u) => $u->where('user_type', UserType::IN_HOUSE_SALES));
+                    });
+            });
+        }
+    }
+
+    private function normalizeDueFilter(): void
+    {
+        if (! in_array($this->dueFilter, ['all', 'overdue', 'today', 'soon'], true)) {
+            $this->dueFilter = 'all';
+        }
+    }
+
+    private function normalizeRole(): void
+    {
+        if (! in_array($this->filterRole, ['all', 'AGENT', 'IN_HOUSE_SALES'], true)) {
+            $this->filterRole = 'all';
+        }
     }
 
     private function isSalesHead(): bool

@@ -38,7 +38,8 @@ class NewCustomerResolver implements ApprovalResolver
 
         DB::transaction(function () use ($request) {
             $data = array_merge($request->payload ?? [], $request->resolved_value ?? []);
-            $ownerId = (int) ($data['owner_id'] ?? $request->requested_by_id);
+            // Customer always belongs to the agent who submitted onboarding.
+            $ownerId = (int) $request->requested_by_id;
             $leadId = $data['lead_id'] ?? null;
 
             $customer = Customer::create([

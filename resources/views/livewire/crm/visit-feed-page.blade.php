@@ -1,11 +1,13 @@
-<section class="gr-content">
-    <div class="gr-between" style="align-items:flex-start;margin-bottom:8px">
+<section class="gr-content vf-page">
+    <div class="vf-head">
         <div>
-            <h1 class="gr-heading">Visit Feed</h1>
-            <p class="gr-subheading">Field pulse — every conversation, outcome, and next step.</p>
+            <h1 class="gr-heading" style="margin:0">Visit Feed</h1>
+            <p class="gr-subheading" style="margin:6px 0 0">Field pulse — every conversation, outcome, and next step.</p>
         </div>
         @can('create', App\Models\Visit::class)
-            <button type="button" class="gr-btn primary" onclick="Livewire.dispatch('open-log-visit')">Log visit</button>
+            <button type="button" class="gr-btn primary vf-log-btn" onclick="Livewire.dispatch('open-log-visit')">
+                <i data-lucide="plus"></i> Log visit
+            </button>
         @endcan
     </div>
 
@@ -13,125 +15,214 @@
         <div class="gr-flash">{{ $flash ?: session('visit_flash') }}</div>
     @endif
 
-    <div class="gr-feed-layout">
-        <div>
-            @forelse ($items as $visit)
+    <div class="leads-kpi-grid vf-kpi-grid">
+        @foreach ($kpis as $kpi)
+            @php
+                $active = match ($kpi['key']) {
+                    'all' => $activeRole === 'all' && $filterPerson === '' && $filterCompany === '' && ! $unassignedOnly,
+                    'agents' => $activeRole === 'AGENT',
+                    'in_house' => $activeRole === 'IN_HOUSE_SALES',
+                    'unassigned' => $unassignedOnly,
+                    default => false,
+                };
+            @endphp
+            <button
+                type="button"
+                class="leads-kpi {{ $active ? 'is-active' : '' }} tone-{{ $kpi['tone'] }}"
+                @if ($kpi['key'] === 'all')
+                    wire:click="clearFilters"
+                @elseif ($kpi['key'] === 'agents')
+                    wire:click="setRole('AGENT')"
+                @elseif ($kpi['key'] === 'in_house')
+                    wire:click="setRole('IN_HOUSE_SALES')"
+                @elseif ($kpi['key'] === 'unassigned')
+                    wire:click="$toggle('unassignedOnly')"
+                @endif
+                @if ($kpi['key'] === 'week') style="cursor:default" @endif
+            >
+                <div class="leads-kpi-top">
+                    <span class="leads-kpi-label">{{ $kpi['label'] }}</span>
+                    <span class="leads-kpi-icon"><i data-lucide="{{ $kpi['icon'] }}"></i></span>
+                </div>
+                <div class="leads-kpi-value">{{ number_format($kpi['value']) }}</div>
+                <div class="leads-kpi-foot">{{ $active && $kpi['key'] !== 'week' ? 'Showing now' : $kpi['foot'] }}</div>
+            </button>
+        @endforeach
+    </div>
+
+    <div class="vf-toolbar">
+        <div class="leads-filter-row">
+            <button type="button" class="leads-filter-btn {{ $activeRole === 'all' ? 'is-active' : '' }}" wire:click="setRole('all')">All people</button>
+            <button type="button" class="leads-filter-btn {{ $activeRole === 'AGENT' ? 'is-active' : '' }}" wire:click="setRole('AGENT')">Field agents</button>
+            <button type="button" class="leads-filter-btn {{ $activeRole === 'IN_HOUSE_SALES' ? 'is-active' : '' }}" wire:click="setRole('IN_HOUSE_SALES')">In-house</button>
+        </div>
+        <div class="leads-search-wrap vf-company-search">
+            <i data-lucide="search"></i>
+            <input
+                type="search"
+                class="leads-search"
+                list="vf-companies"
+                placeholder="Company-wise — search company…"
+                wire:model.live.debounce.300ms="filterCompany"
+            >
+            <datalist id="vf-companies">
+                @foreach ($companies as $company)
+                    <option value="{{ $company->id }}">{{ $company->name }} ({{ $company->customer_code }})</option>
+                    <option value="{{ $company->name }}">{{ $company->name }}</option>
+                @endforeach
+            </datalist>
+        </div>
+    </div>
+
+    <div class="vf-filters">
+        <div class="vf-filter">
+            <label class="gr-label">{{ $activeRole === 'IN_HOUSE_SALES' ? 'In-house agent' : ($activeRole === 'AGENT' ? 'Agent' : 'Person') }}</label>
+            <select class="gr-input sm" wire:model.live="filterPerson">
+                <option value="">Anyone</option>
+                @foreach ($people as $person)
+                    <option value="{{ $person->id }}">{{ $person->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="vf-filter">
+            <label class="gr-label">Outcome</label>
+            <select class="gr-input sm" wire:model.live="filterOutcome">
+                <option value="">Any</option>
+                @foreach ($outcomes as $outcome)
+                    <option value="{{ $outcome->value }}">{{ str_replace('_', ' ', $outcome->value) }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="vf-filter">
+            <label class="gr-label">Type</label>
+            <select class="gr-input sm" wire:model.live="filterType">
+                <option value="">Any</option>
+                @foreach ($types as $type)
+                    <option value="{{ $type->value }}">{{ str_replace('_', ' ', $type->value) }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="vf-filter">
+            <label class="gr-label">From</label>
+            <input class="gr-input sm" type="date" wire:model.live="filterFrom">
+        </div>
+        <div class="vf-filter">
+            <label class="gr-label">To</label>
+            <input class="gr-input sm" type="date" wire:model.live="filterTo">
+        </div>
+        <div class="vf-filter vf-filter-check">
+            <label class="gr-label">&nbsp;</label>
+            <label class="vf-check">
+                <input type="checkbox" class="gr-check" wire:model.live="unassignedOnly">
+                Unassigned only
+            </label>
+        </div>
+        <div class="vf-filter vf-filter-clear">
+            <label class="gr-label">&nbsp;</label>
+            <button type="button" class="gr-btn" style="height:34px;font-size:11px" wire:click="clearFilters">Clear</button>
+        </div>
+    </div>
+
+    @if ($filterCompany !== '')
+        <div class="vf-company-banner">
+            Showing visits for
+            <strong>
                 @php
-                    $subject = $visit->customer?->name ?? $visit->lead?->company_name ?? '—';
-                    $ownerType = $visit->by?->user_type?->value ?? 'USER';
-                    $names = collect($visit->products_discussed ?? [])->map(function ($item) use ($productLookup) {
-                        return is_numeric($item) ? ($productLookup[(int) $item] ?? '#'.$item) : $item;
-                    });
+                    $companyLabel = $companies->firstWhere('id', (int) $filterCompany)?->name
+                        ?? $companies->firstWhere('name', $filterCompany)?->name
+                        ?? $filterCompany;
                 @endphp
-                <article class="gr-visit-card" wire:key="visit-{{ $visit->id }}">
-                    <div class="gr-between" style="align-items:flex-start">
-                        <div class="gr-row" style="align-items:flex-start">
-                            <span class="gr-avatar">{{ strtoupper(substr($visit->by?->name ?? '?', 0, 2)) }}</span>
-                            <div>
-                                <div class="gr-row" style="gap:8px;flex-wrap:wrap">
-                                    <strong>{{ $visit->by?->name }}</strong>
-                                    <span class="gr-pill info">{{ str_replace('_', '-', $ownerType) }}</span>
-                                    <span class="gr-pill">{{ $visit->visit_type?->value }}</span>
-                                    <span class="gr-quiet" style="font-size:11px">{{ $visit->visit_date?->timezone('Asia/Kolkata')->format('d M Y H:i') }}</span>
-                                </div>
-                                <div style="margin-top:4px">
-                                    @if ($visit->customer_id)
-                                        <a href="{{ route('crm.customers.show', $visit->customer_id) }}" style="color:var(--green-light);font-weight:600">{{ $subject }}</a>
-                                    @else
-                                        <span style="font-weight:600">{{ $subject }}</span>
-                                        <span class="gr-pill warn" style="margin-left:6px">Lead</span>
-                                    @endif
-                                </div>
+                {{ $companyLabel }}
+            </strong>
+            <button type="button" class="vf-company-clear" wire:click="$set('filterCompany', '')">Clear company</button>
+        </div>
+    @endif
+
+    <div class="vf-feed">
+        @forelse ($items as $visit)
+            @php
+                $subject = $visit->customer?->name ?? $visit->lead?->company_name ?? '—';
+                $ownerType = $visit->by?->user_type?->value ?? 'USER';
+                $roleLabel = match ($visit->by?->user_type) {
+                    \App\Enums\UserType::AGENT => 'Field agent',
+                    \App\Enums\UserType::IN_HOUSE_SALES => 'In-house',
+                    \App\Enums\UserType::SALES_HEAD => 'Sales head',
+                    \App\Enums\UserType::ADMIN => 'Admin',
+                    default => str_replace('_', ' ', $ownerType),
+                };
+                $names = collect($visit->products_discussed ?? [])->map(function ($item) use ($productLookup) {
+                    return is_numeric($item) ? ($productLookup[(int) $item] ?? '#'.$item) : $item;
+                });
+                $outcomeTone = match ($visit->outcome) {
+                    \App\Enums\VisitOutcome::ORDER_PLACED, \App\Enums\VisitOutcome::INTERESTED => 'active',
+                    \App\Enums\VisitOutcome::NOT_INTERESTED => 'blacklist',
+                    \App\Enums\VisitOutcome::NEGOTIATING, \App\Enums\VisitOutcome::DEFERRED => 'hold',
+                    default => 'all',
+                };
+            @endphp
+            <article class="vf-card" wire:key="visit-{{ $visit->id }}">
+                <div class="vf-card-top">
+                    <div class="vf-card-who">
+                        <span class="gr-avatar">{{ strtoupper(substr($visit->by?->name ?? '?', 0, 2)) }}</span>
+                        <div>
+                            <div class="vf-card-name-row">
+                                <strong>{{ $visit->by?->name ?? 'Unknown' }}</strong>
+                                <span class="vf-chip">{{ $roleLabel }}</span>
+                                <span class="vf-chip muted">{{ str_replace('_', ' ', $visit->visit_type?->value ?? '') }}</span>
+                            </div>
+                            <div class="vf-card-company">
+                                @if ($visit->customer_id)
+                                    <a href="{{ route('crm.customers.show', $visit->customer_id) }}">{{ $subject }}</a>
+                                @else
+                                    <span>{{ $subject }}</span>
+                                    <span class="vf-chip warn">Lead</span>
+                                @endif
                             </div>
                         </div>
-                        <span class="gr-pill {{ $visit->outcome === \App\Enums\VisitOutcome::ORDER_PLACED ? '' : ($visit->outcome === \App\Enums\VisitOutcome::NOT_INTERESTED ? 'danger' : 'info') }}">
-                            {{ str_replace('_', ' ', $visit->outcome?->value) }}
-                        </span>
                     </div>
+                    <div class="vf-card-right">
+                        <span class="cust-status tone-{{ $outcomeTone }}">{{ str_replace('_', ' ', $visit->outcome?->value ?? '') }}</span>
+                        <span class="vf-when">{{ $visit->visit_date?->timezone('Asia/Kolkata')->format('d M Y · H:i') }}</span>
+                    </div>
+                </div>
 
-                    <blockquote class="gr-quote">{{ $visit->customer_response }}</blockquote>
+                <blockquote class="vf-quote">{{ $visit->customer_response }}</blockquote>
 
-                    @if ($names->isNotEmpty())
-                        <div style="margin-top:8px">
-                            @foreach ($names as $name)
-                                <span class="gr-tag">{{ $name }}</span>
-                            @endforeach
-                        </div>
-                    @endif
+                @if ($names->isNotEmpty())
+                    <div class="vf-tags">
+                        @foreach ($names as $name)
+                            <span class="gr-tag">{{ $name }}</span>
+                        @endforeach
+                    </div>
+                @endif
 
-                    @if ($visit->next_action || $visit->next_action_date)
-                        <div class="gr-muted" style="margin-top:10px;font-size:12px">
-                            Next: {{ $visit->next_action ?: 'Follow up' }}
-                            @if ($visit->next_action_date)
-                                · <span class="gr-mono">{{ $visit->next_action_date->format('d M Y') }}</span>
-                            @endif
-                            @if ($visit->followUpOwner)
-                                · Owner {{ $visit->followUpOwner->name }}
-                            @endif
-                        </div>
-                    @endif
+                @if ($visit->next_action || $visit->next_action_date)
+                    <div class="vf-next">
+                        Next: {{ $visit->next_action ?: 'Follow up' }}
+                        @if ($visit->next_action_date)
+                            · {{ $visit->next_action_date->format('d M Y') }}
+                        @endif
+                        @if ($visit->followUpOwner)
+                            · {{ $visit->followUpOwner->name }}
+                        @endif
+                    </div>
+                @endif
 
-                    @if ($canAssign)
-                        <div class="gr-row" style="margin-top:12px">
-                            <button type="button" class="gr-btn" wire:click="openAssign({{ $visit->id }})">Assign follow-up</button>
-                        </div>
-                    @endif
-                </article>
-            @empty
-                <div class="gr-card gr-muted">No visits yet. Log the first conversation.</div>
-            @endforelse
-
-            <x-data-table-pagination :paginator="$items" />
-        </div>
-
-        <aside class="gr-rail">
-            <div class="gr-card" style="margin-bottom:12px;padding:14px">
-                <div class="gr-kpi-label">Visits this week</div>
-                <div class="gr-kpi-value" style="font-size:28px">{{ $weekCount }}</div>
+                @if ($canAssign)
+                    <div class="vf-card-actions">
+                        <button type="button" class="gr-btn" style="height:30px;font-size:11px" wire:click="openAssign({{ $visit->id }})">Assign follow-up</button>
+                    </div>
+                @endif
+            </article>
+        @empty
+            <div class="vf-empty">
+                <div class="gr-empty-title">No visits match</div>
+                <p class="gr-empty-body">Try another agent, in-house person, or company filter — or log a visit.</p>
             </div>
-
-            <div style="display:grid;gap:10px;padding:4px">
-                <div>
-                    <label class="gr-label">Person</label>
-                    <select class="gr-input sm" wire:model.live="filterPerson">
-                        <option value="">Anyone</option>
-                        @foreach ($people as $person)
-                            <option value="{{ $person->id }}">{{ $person->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label class="gr-label">Outcome</label>
-                    <select class="gr-input sm" wire:model.live="filterOutcome">
-                        <option value="">Any</option>
-                        @foreach ($outcomes as $outcome)
-                            <option value="{{ $outcome->value }}">{{ $outcome->value }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label class="gr-label">Type</label>
-                    <select class="gr-input sm" wire:model.live="filterType">
-                        <option value="">Any</option>
-                        @foreach ($types as $type)
-                            <option value="{{ $type->value }}">{{ $type->value }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label class="gr-label">From</label>
-                    <input class="gr-input sm" type="date" wire:model.live="filterFrom">
-                </div>
-                <div>
-                    <label class="gr-label">To</label>
-                    <input class="gr-input sm" type="date" wire:model.live="filterTo">
-                </div>
-                <label class="gr-row" style="font-size:12px">
-                    <input type="checkbox" class="gr-check" wire:model.live="unassignedOnly"> Unassigned only
-                </label>
-            </div>
-        </aside>
+        @endforelse
     </div>
+
+    <x-data-table-pagination :paginator="$items" />
 </section>
 
 @if ($assignVisitId)
@@ -146,7 +237,7 @@
                     <label class="gr-label">Sales user</label>
                     <select class="gr-input" wire:model="assignForm.follow_up_owner_id">
                         <option value="">Select…</option>
-                        @foreach ($people as $person)
+                        @foreach ($assignPeople as $person)
                             <option value="{{ $person->id }}">{{ $person->name }} ({{ $person->user_type?->value }})</option>
                         @endforeach
                     </select>
