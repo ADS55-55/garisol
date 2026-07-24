@@ -19,7 +19,20 @@ class Customer extends BusinessModel implements HasMedia
             'status' => CustomerStatus::class,
             'credit_limit' => 'decimal:2',
             'approved_at' => 'datetime',
+            'buyer_login_enabled' => 'boolean',
+            'buyer_password' => 'hashed',
+            'buyer_login_enabled_at' => 'datetime',
+            'buyer_last_login_at' => 'datetime',
         ];
+    }
+
+    protected $hidden = [
+        'buyer_password',
+    ];
+
+    public function hasBuyerLogin(): bool
+    {
+        return (bool) $this->buyer_login_enabled;
     }
 
     public function registerMediaCollections(): void

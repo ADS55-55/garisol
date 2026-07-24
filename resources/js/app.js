@@ -2,6 +2,7 @@ import './bootstrap';
 
 import Alpine from 'alpinejs';
 import Chart from 'chart.js/auto';
+import { mountDotField } from './dot-field';
 import {
     Activity,
     ArrowLeft,
@@ -147,6 +148,10 @@ document.addEventListener('DOMContentLoaded', () => {
         Alpine.start();
     }
     window.refreshIcons();
+
+    document.querySelectorAll('[data-dot-field]').forEach((el) => {
+        mountDotField(el);
+    });
 });
 
 const iconObserver = new MutationObserver(() => {

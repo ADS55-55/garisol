@@ -1,17 +1,51 @@
-<section class="gr-content">
-    <div class="gr-between" style="align-items:flex-start;margin-bottom:8px">
+<section class="gr-content c360-page">
+    <div class="c360-hero">
         <div>
-            <div class="gr-row" style="gap:8px;margin-bottom:6px">
-                <span class="gr-mono gr-quiet">{{ $customer->customer_code }}</span>
-                <span class="gr-pill">{{ $customer->status?->value }}</span>
+            <div class="c360-hero-top">
+                <span class="c360-code">{{ $customer->customer_code }}</span>
+                <span class="cust-status tone-{{ $statusTone }}">{{ $statusLabel }}</span>
+                @if ($customer->hasBuyerLogin())
+                    <span class="cust-status tone-active">Buyer login live</span>
+                @endif
             </div>
-            <h1 class="gr-heading">{{ $customer->name }}</h1>
-            <p class="gr-subheading">{{ $customer->city }} · {{ $customer->gstin ?: 'No GSTIN' }} · Owner {{ $customer->owner?->name }}</p>
+            <h1 class="c360-hero-title">{{ $customer->name }}</h1>
+            <div class="c360-chip-row">
+                <div class="c360-chip">
+                    <span>City</span>
+                    <strong>{{ $customer->city ?: '—' }}</strong>
+                </div>
+                <div class="c360-chip">
+                    <span>GSTIN</span>
+                    <strong class="mono">{{ $customer->gstin ?: 'Not on file' }}</strong>
+                </div>
+                <div class="c360-chip">
+                    <span>Owner</span>
+                    <strong>{{ $customer->owner?->name ?? '—' }}</strong>
+                </div>
+                <div class="c360-chip">
+                    <span>Contact</span>
+                    <strong>{{ $customer->contact_name ?: '—' }}{{ $customer->phone ? ' · '.$customer->phone : '' }}</strong>
+                </div>
+                <div class="c360-chip">
+                    <span>Terms</span>
+                    <strong>{{ $customer->paymentTerm?->label ?? ($customer->credit_period_days.'d') }}</strong>
+                </div>
+            </div>
         </div>
-        <div class="gr-row" style="gap:8px;flex-wrap:wrap">
-            <a href="{{ route('crm.customers') }}" class="gr-btn">All customers</a>
+        <div class="c360-actions">
+            <a href="{{ route('crm.customers') }}" class="gr-btn" wire:navigate>All customers</a>
             @can('create', App\Models\Visit::class)
-                <button type="button" class="gr-btn primary" onclick="Livewire.dispatch('open-log-visit', { customerId: {{ $customer->id }} })">Log visit</button>
+                <button type="button" class="gr-btn" onclick="Livewire.dispatch('open-log-visit', { customerId: {{ $customer->id }} })">Log visit</button>
+            @endcan
+            <a
+                href="{{ route('crm.customers.buyer-login', $customer) }}"
+                class="gr-btn primary"
+                wire:navigate
+            >
+                {{ $customer->hasBuyerLogin() ? 'Manage buyer login' : 'Create customer login' }}
+            </a>
+            @can('create', App\Models\SalesOrder::class)
+                <a href="{{ route('ops.orders.create', ['customer' => $customer->id]) }}" class="gr-btn">New order</a>
             @endcan
         </div>
     </div>
@@ -20,8 +54,9 @@
         <div class="gr-flash">{{ $flash }}</div>
     @endif
 
-    <div class="gr-tabs" style="flex-wrap:wrap">
+    <div class="gr-tabs c360-tabs" style="flex-wrap:wrap">
         @foreach ([
+            'overview' => 'Overview',
             'profile' => 'Profile',
             'commercial' => 'Commercial',
             'prices' => 'Price List',
@@ -36,6 +71,265 @@
             <button type="button" class="gr-tab {{ $tab === $key ? 'active' : '' }}" wire:click="setTab('{{ $key }}')">{{ $label }}</button>
         @endforeach
     </div>
+
+    @if ($tab === 'overview')
+        <div class="c360-kpi-grid">
+            <div class="c360-kpi">
+                <div class="c360-kpi-label">Outstanding</div>
+                <div class="c360-kpi-value {{ ($creditSnapshot['outstanding'] ?? 0) > 0 ? 'is-due' : '' }}">
+                    {{ format_inr($creditSnapshot['outstanding'] ?? 0) }}
+                </div>
+                <div class="c360-kpi-foot">
+                    @if (($creditSnapshot['overdue_days'] ?? 0) > 0)
+                        Overdue {{ $creditSnapshot['overdue_days'] }}d
+                    @else
+                        Invoice + open orders
+                    @endif
+                </div>
+                <div class="c360-kpi-spark">
+                    <x-chart
+                        :id="'c360-spark-out-'.$customer->id"
+                        type="line"
+                        :labels="$trend['labels']"
+                        :datasets="[[
+                            'label' => 'Booked',
+                            'data' => $trend['booked'],
+                            'borderColor' => '#d9922b',
+                            'backgroundColor' => 'transparent',
+                            'borderWidth' => 1.4,
+                        ]]"
+                        :height="34"
+                    />
+                </div>
+            </div>
+            <div class="c360-kpi">
+                <div class="c360-kpi-label">Credit available</div>
+                <div class="c360-kpi-value {{ ($creditSnapshot['available_credit'] ?? 0) >= 0 ? 'is-ok' : 'is-due' }}">
+                    {{ format_inr($creditSnapshot['available_credit'] ?? 0) }}
+                </div>
+                <div class="c360-kpi-foot">
+                    {{ $creditUtil['pct'] }}% of limit used · {{ format_inr($creditSnapshot['credit_limit'] ?? $customer->credit_limit) }}
+                </div>
+                <div class="c360-kpi-spark">
+                    <x-chart
+                        :id="'c360-spark-credit-'.$customer->id"
+                        type="line"
+                        :labels="$trend['labels']"
+                        :datasets="[[
+                            'label' => 'Collected',
+                            'data' => $trend['collected'],
+                            'borderColor' => '#4ade80',
+                            'backgroundColor' => 'transparent',
+                            'borderWidth' => 1.4,
+                        ]]"
+                        :height="34"
+                    />
+                </div>
+            </div>
+            <div class="c360-kpi">
+                <div class="c360-kpi-label">Booked · 6 months</div>
+                <div class="c360-kpi-value">{{ format_inr($totals['booked_6m'] ?? 0) }}</div>
+                <div class="c360-kpi-foot">{{ number_format($openOrderCount) }} open · last {{ $lastOrderAt ? \Illuminate\Support\Carbon::parse($lastOrderAt)->format('d M') : '—' }}</div>
+                <div class="c360-kpi-spark">
+                    <x-chart
+                        :id="'c360-spark-booked-'.$customer->id"
+                        type="bar"
+                        :labels="$trend['labels']"
+                        :datasets="[[
+                            'label' => 'Booked',
+                            'data' => $trend['booked'],
+                            'borderColor' => '#1f7a4c',
+                            'backgroundColor' => 'rgba(31,122,76,.45)',
+                            'borderWidth' => 0,
+                            'borderRadius' => 3,
+                        ]]"
+                        :height="34"
+                    />
+                </div>
+            </div>
+            <div class="c360-kpi">
+                <div class="c360-kpi-label">Collected · 6 months</div>
+                <div class="c360-kpi-value is-ok">{{ format_inr($totals['collected_6m'] ?? 0) }}</div>
+                <div class="c360-kpi-foot">{{ number_format($totals['visit_count'] ?? 0) }} visits in period</div>
+                <div class="c360-kpi-spark">
+                    <x-chart
+                        :id="'c360-spark-collected-'.$customer->id"
+                        type="line"
+                        :labels="$trend['labels']"
+                        :datasets="[[
+                            'label' => 'Collected',
+                            'data' => $trend['collected'],
+                            'borderColor' => '#4a90d9',
+                            'backgroundColor' => 'transparent',
+                            'borderWidth' => 1.4,
+                        ]]"
+                        :height="34"
+                    />
+                </div>
+            </div>
+        </div>
+
+        <div class="c360-analytics">
+            <div class="c360-panel">
+                <div class="c360-panel-head">
+                    <div>
+                        <h2 class="c360-panel-title">Booked vs collected</h2>
+                        <p class="c360-panel-sub">Last 6 months · trading momentum for this account</p>
+                    </div>
+                </div>
+                <x-chart
+                    :id="'c360-trend-'.$customer->id"
+                    type="line"
+                    :labels="$trend['labels']"
+                    :show-legend="true"
+                    :show-y="true"
+                    :height="240"
+                    :datasets="[
+                        [
+                            'label' => 'Booked',
+                            'data' => $trend['booked'],
+                            'borderColor' => '#1f7a4c',
+                            'backgroundColor' => 'transparent',
+                            'borderWidth' => 2,
+                        ],
+                        [
+                            'label' => 'Collected',
+                            'data' => $trend['collected'],
+                            'borderColor' => '#4a90d9',
+                            'backgroundColor' => 'transparent',
+                            'borderWidth' => 2,
+                        ],
+                    ]"
+                />
+            </div>
+
+            <div class="c360-panel">
+                <div class="c360-panel-head">
+                    <div>
+                        <h2 class="c360-panel-title">Credit & ageing</h2>
+                        <p class="c360-panel-sub">Utilization and open invoice buckets</p>
+                    </div>
+                </div>
+                <x-chart
+                    :id="'c360-util-'.$customer->id"
+                    type="doughnut"
+                    :labels="['Used', 'Available']"
+                    :show-legend="false"
+                    :height="140"
+                    :options="[
+                        'cutout' => '72%',
+                        'plugins' => ['tooltip' => ['enabled' => true]],
+                        'scales' => ['x' => ['display' => false], 'y' => ['display' => false]],
+                    ]"
+                    :datasets="[[
+                        'data' => [
+                            max(0.01, (float) ($creditUtil['used'] ?? 0)),
+                            max(0.01, (float) ($creditUtil['available'] ?? 0)),
+                        ],
+                        'backgroundColor' => ['rgba(217,146,43,.85)', 'rgba(31,122,76,.75)'],
+                        'borderWidth' => 0,
+                    ]]"
+                />
+                <div class="c360-util-legend">
+                    <div class="c360-util-row"><span>Used</span><strong>{{ format_inr($creditUtil['used'] ?? 0) }}</strong></div>
+                    <div class="c360-util-row"><span>Available</span><strong>{{ format_inr($creditUtil['available'] ?? 0) }}</strong></div>
+                    <div class="c360-util-row"><span>Utilization</span><strong>{{ $creditUtil['pct'] ?? 0 }}%</strong></div>
+                </div>
+                <div style="margin-top:16px">
+                    <div class="c360-panel-title" style="margin-bottom:8px">Receivables ageing</div>
+                    <x-chart
+                        :id="'c360-ageing-'.$customer->id"
+                        type="bar"
+                        :labels="$ageing['labels']"
+                        :show-y="true"
+                        :height="120"
+                        :datasets="[[
+                            'label' => 'Outstanding',
+                            'data' => $ageing['values'],
+                            'backgroundColor' => [
+                                'rgba(31,122,76,.7)',
+                                'rgba(74,144,217,.7)',
+                                'rgba(217,146,43,.75)',
+                                'rgba(220,90,90,.75)',
+                            ],
+                            'borderWidth' => 0,
+                            'borderRadius' => 4,
+                        ]]"
+                    />
+                </div>
+            </div>
+        </div>
+
+        <div class="c360-layout">
+            <div class="c360-panel">
+                <div class="c360-panel-head">
+                    <div>
+                        <h2 class="c360-panel-title">Recent orders</h2>
+                        <p class="c360-panel-sub">Latest sales activity on this account</p>
+                    </div>
+                    <button type="button" class="gr-btn" style="height:30px;font-size:12px" wire:click="setTab('orders')">View all</button>
+                </div>
+                <div class="gr-table-wrap" style="border:0;border-radius:0">
+                    <table class="gr-table">
+                        <thead>
+                            <tr>
+                                <th>Order</th>
+                                <th>Date</th>
+                                <th>Status</th>
+                                <th>Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse ($overviewOrders as $order)
+                                <tr>
+                                    <td class="gr-mono">
+                                        <a href="{{ route('ops.orders.show', $order) }}" style="color:var(--green-light)">{{ $order->so_number }}</a>
+                                    </td>
+                                    <td>{{ $order->order_date?->format('d M Y') }}</td>
+                                    <td>
+                                        <span class="gr-pill {{ $order->status === \App\Enums\SalesOrderStatus::PENDING_APPROVAL ? 'warn' : ($order->status === \App\Enums\SalesOrderStatus::CANCELLED ? 'danger' : '') }}">
+                                            {{ $order->status?->value }}
+                                        </span>
+                                    </td>
+                                    <td class="gr-mono">{{ format_inr($order->grand_total) }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="4" class="c360-empty">No orders yet for this customer.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="c360-panel">
+                <div class="c360-panel-head">
+                    <div>
+                        <h2 class="c360-panel-title">Recent activity</h2>
+                        <p class="c360-panel-sub">Visits, orders, payments</p>
+                    </div>
+                </div>
+                <ul class="c360-activity">
+                    @forelse ($activity as $item)
+                        <li>
+                            <i class="c360-activity-dot {{ ($item['tone'] ?? '') === 'amber' ? 'is-amber' : '' }}"></i>
+                            <div>
+                                <strong>{{ $item['title'] }}</strong>
+                                <span>{{ $item['meta'] }}</span>
+                            </div>
+                        </li>
+                    @empty
+                        <li>
+                            <i class="c360-activity-dot"></i>
+                            <div>
+                                <strong>No recent activity</strong>
+                                <span>Visits, orders, and payments will show here.</span>
+                            </div>
+                        </li>
+                    @endforelse
+                </ul>
+            </div>
+        </div>
+    @endif
 
     @if ($tab === 'profile')
         <div class="gr-grid-2-1">
@@ -407,6 +701,43 @@
             <div class="gr-modal-foot">
                 <button type="button" class="gr-btn" wire:click="$set('showRateModal', false)">Cancel</button>
                 <button type="button" class="gr-btn primary" wire:click="submitSpecialRate">Submit for approval</button>
+            </div>
+        </div>
+    </div>
+@endif
+
+@if ($showBuyerLoginModal)
+    <div class="gr-modal-backdrop" wire:click.self="$set('showBuyerLoginModal', false)">
+        <div class="gr-modal">
+            <div class="gr-modal-head">
+                <strong>{{ $customer->hasBuyerLogin() ? 'Reset buyer password' : 'Create customer login' }}</strong>
+                <button type="button" class="gr-icon-btn" wire:click="$set('showBuyerLoginModal', false)"><i data-lucide="x"></i></button>
+            </div>
+            <div class="gr-modal-body" style="display:grid;gap:12px">
+                <div class="gr-risk-strip">
+                    Buyer signs in at <a href="{{ url('/buyer/login') }}" target="_blank" style="color:var(--green-light)">{{ url('/buyer/login') }}</a>
+                    with this customer code and password.
+                </div>
+                <div>
+                    <label class="gr-label">Customer code (username)</label>
+                    <input class="gr-input" type="text" value="{{ $customer->customer_code }}" readonly>
+                </div>
+                <div>
+                    <label class="gr-label">Password</label>
+                    <input class="gr-input" type="password" wire:model="buyerLoginForm.password" autocomplete="new-password">
+                    @error('password') <div class="gr-error">{{ $message }}</div> @enderror
+                </div>
+                <div>
+                    <label class="gr-label">Confirm password</label>
+                    <input class="gr-input" type="password" wire:model="buyerLoginForm.password_confirmation" autocomplete="new-password">
+                    @error('password_confirmation') <div class="gr-error">{{ $message }}</div> @enderror
+                </div>
+            </div>
+            <div class="gr-modal-foot">
+                <button type="button" class="gr-btn" wire:click="$set('showBuyerLoginModal', false)">Cancel</button>
+                <button type="button" class="gr-btn primary" wire:click="saveBuyerLogin">
+                    {{ $customer->hasBuyerLogin() ? 'Update password' : 'Save & enable login' }}
+                </button>
             </div>
         </div>
     </div>

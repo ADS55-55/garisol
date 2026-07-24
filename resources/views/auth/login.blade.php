@@ -54,37 +54,12 @@
         </section>
 
         <section class="gr-login-art" aria-hidden="true">
-            <div class="gr-login-orbit"></div>
-            <div class="gr-login-orbit gr-login-orbit--slow"></div>
-            <div class="gr-login-glow"></div>
+            <div class="gr-login-dotfield" data-dot-field></div>
 
             <div class="gr-login-stage">
                 <p class="gr-login-eyebrow">Specialty chemicals · Tamil Nadu</p>
-                <h2 class="gr-login-stage-title">One console for the full trade.</h2>
-                <p class="gr-login-stage-copy">From first mill visit to GST invoice and collection — credit, price, and stock stay under control.</p>
-
-                <ol class="gr-login-spine">
-                    <li class="gr-login-spine-step" style="--i:0"><span>01</span>Lead</li>
-                    <li class="gr-login-spine-step" style="--i:1"><span>02</span>Onboard</li>
-                    <li class="gr-login-spine-step" style="--i:2"><span>03</span>Order</li>
-                    <li class="gr-login-spine-step" style="--i:3"><span>04</span>Dispatch</li>
-                    <li class="gr-login-spine-step is-accent" style="--i:4"><span>05</span>Collect</li>
-                </ol>
-
-                <div class="gr-login-pulse-row">
-                    <div class="gr-login-pulse">
-                        <span class="gr-login-pulse-dot"></span>
-                        Approvals &amp; credit gates
-                    </div>
-                    <div class="gr-login-pulse">
-                        <span class="gr-login-pulse-dot" style="animation-delay:.4s"></span>
-                        Batch-tracked stock
-                    </div>
-                    <div class="gr-login-pulse">
-                        <span class="gr-login-pulse-dot" style="animation-delay:.8s"></span>
-                        Field CRM for agents
-                    </div>
-                </div>
+                <div class="gr-login-rule"></div>
+                <h2 class="gr-login-stage-title">Command the full trade.</h2>
             </div>
         </section>
     </main>

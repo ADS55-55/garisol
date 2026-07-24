@@ -69,14 +69,12 @@
                 <tr>
                     <th class="gr-sortable" wire:click="sortBy('customer_code')">Code</th>
                     <th class="gr-sortable" wire:click="sortBy('name')">Name</th>
-                    <th class="gr-sortable" wire:click="sortBy('city')">City</th>
-                    <th>GSTIN</th>
-                    <th>Owner</th>
                     <th class="gr-sortable" wire:click="sortBy('credit_limit')">Credit limit</th>
                     <th class="gr-sortable" wire:click="sortBy('credit_period_days')">Period</th>
                     <th>Outstanding</th>
                     <th class="gr-sortable" wire:click="sortBy('status')">Status</th>
                     <th>Last order</th>
+                    <th class="cust-actions-col">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -96,16 +94,13 @@
                         };
                         $outstanding = (float) ($outstandings[$customer->id] ?? 0);
                     @endphp
-                    <tr wire:key="cust-{{ $customer->id }}" class="cust-row" onclick="window.location='{{ route('crm.customers.show', $customer) }}'">
+                    <tr wire:key="cust-{{ $customer->id }}" class="cust-row">
                         <td class="gr-mono">
-                            <a href="{{ route('crm.customers.show', $customer) }}" class="cust-code" onclick="event.stopPropagation()">{{ $customer->customer_code }}</a>
+                            <span class="cust-code">{{ $customer->customer_code }}</span>
                         </td>
                         <td>
-                            <a href="{{ route('crm.customers.show', $customer) }}" class="cust-name" onclick="event.stopPropagation()">{{ $customer->name }}</a>
+                            <span class="cust-name">{{ $customer->name }}</span>
                         </td>
-                        <td>{{ $customer->city ?: '—' }}</td>
-                        <td class="gr-mono cust-gstin">{{ $customer->gstin ?: '—' }}</td>
-                        <td><span class="cust-owner">{{ $customer->owner?->name ?? '—' }}</span></td>
                         <td class="cust-money">{{ format_inr($customer->credit_limit) }}</td>
                         <td class="gr-mono">{{ $customer->credit_period_days }}d</td>
                         <td class="cust-money {{ $outstanding > 0 ? 'is-due' : '' }}">
@@ -117,10 +112,17 @@
                         <td class="gr-muted">
                             {{ $customer->last_order_at ? \Illuminate\Support\Carbon::parse($customer->last_order_at)->format('d M Y') : '—' }}
                         </td>
+                        <td class="cust-actions-col">
+                            <a
+                                href="{{ route('crm.customers.show', $customer) }}"
+                                class="gr-btn primary cust-details-btn"
+                                wire:navigate
+                            >Details</a>
+                        </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="10" class="cust-empty">
+                        <td colspan="8" class="cust-empty">
                             No customers
                             @if ($activeStatus !== 'all')
                                 for {{ strtolower(str_replace('_', ' ', $activeStatus)) }}

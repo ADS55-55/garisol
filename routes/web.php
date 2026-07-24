@@ -12,6 +12,7 @@ use App\Livewire\Command\TargetsPage;
 use App\Livewire\Control\MastersHubPage;
 use App\Livewire\Control\UsersRolesPage;
 use App\Livewire\Crm\Customer360;
+use App\Livewire\Crm\CustomerBuyerLoginPage;
 use App\Livewire\Crm\CustomersIndex;
 use App\Livewire\Crm\FollowUpsBoard;
 use App\Livewire\Crm\LeadsPage;
@@ -49,9 +50,16 @@ use App\Livewire\Portal\PortalRelationshipVisitPage;
 use App\Livewire\Portal\PortalTargetsPage;
 use App\Livewire\Portal\PortalTodayPage;
 use App\Livewire\Portal\PortalVisitsPage;
+use App\Livewire\Buyer\BuyerHomePage;
+use App\Livewire\Buyer\BuyerLoginPage;
+use App\Livewire\Buyer\BuyerOrderCreatePage;
+use App\Livewire\Buyer\BuyerOrdersPage;
+use App\Livewire\Buyer\BuyerOutstandingPage;
+use App\Livewire\Buyer\BuyerProductsPage;
 use App\Http\Controllers\Ops\DeliveryChallanController;
 use App\Http\Controllers\Ops\TaxInvoicePrintController;
 use App\Support\Navigation;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -89,6 +97,8 @@ Route::middleware(['auth'])->group(function () {
     Route::prefix('crm')->name('crm.')->group(function () {
         Route::get('/customers', CustomersIndex::class)
             ->middleware('permission:customers.view')->name('customers');
+        Route::get('/customers/{customer}/buyer-login', CustomerBuyerLoginPage::class)
+            ->middleware('permission:customers.view')->name('customers.buyer-login');
         Route::get('/customers/{customer}', Customer360::class)
             ->middleware('permission:customers.view')->name('customers.show');
         Route::get('/leads', LeadsPage::class)
@@ -194,6 +204,25 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/notifications', PortalNotificationsPage::class)->name('notifications');
         // Legacy alias used by older nav links
         Route::redirect('/leads', '/portal/meet-new')->name('leads');
+    });
+});
+
+Route::prefix('buyer')->name('buyer.')->group(function () {
+    Route::get('/login', BuyerLoginPage::class)->name('login');
+
+    Route::post('/logout', function () {
+        Auth::guard('buyer')->logout();
+        request()->session()->regenerateToken();
+
+        return redirect()->route('buyer.login');
+    })->name('logout');
+
+    Route::middleware(['auth:buyer', 'buyer.active'])->group(function () {
+        Route::get('/', BuyerHomePage::class)->name('home');
+        Route::get('/orders', BuyerOrdersPage::class)->name('orders');
+        Route::get('/orders/create', BuyerOrderCreatePage::class)->name('orders.create');
+        Route::get('/outstanding', BuyerOutstandingPage::class)->name('outstanding');
+        Route::get('/products', BuyerProductsPage::class)->name('products');
     });
 });
 

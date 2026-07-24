@@ -63,12 +63,12 @@ class CustomersIndex extends Component
 
         $statusFilter = CustomerStatus::tryFrom($this->status);
 
-        $allowed = ['customer_code', 'name', 'city', 'credit_limit', 'credit_period_days', 'status'];
+        $allowed = ['customer_code', 'name', 'credit_limit', 'credit_period_days', 'status'];
         $sort = in_array($this->sortField, $allowed, true) ? $this->sortField : 'name';
 
         $customers = Customer::query()
             ->ownedBy($user)
-            ->with(['owner', 'paymentTerm'])
+            ->with(['paymentTerm'])
             ->withMax('salesOrders as last_order_at', 'order_date')
             ->when($statusFilter !== null, fn ($q) => $q->where('status', $statusFilter))
             ->when($this->search !== '', function ($q) {

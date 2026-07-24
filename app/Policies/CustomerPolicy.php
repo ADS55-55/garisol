@@ -25,6 +25,10 @@ class CustomerPolicy
 
     public function update(User $user, Customer $customer): bool
     {
+        if ($user->user_type === UserType::ADMIN || $user->hasRole('ADMIN')) {
+            return true;
+        }
+
         return $user->can('customers.edit') && $this->ownsOrPrivileged($user, $customer->owner_id, includeAccounts: false);
     }
 

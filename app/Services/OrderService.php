@@ -24,6 +24,36 @@ class OrderService
     ) {}
 
     /**
+     * Buyer self-serve order — attributed to the account owner, rates locked to effective price.
+     *
+     * @param  array{order_date?:string,remarks?:?string,lines:list<array{product_id:int,qty:float|string,uom?:string,rate?:float|string}>}  $data
+     */
+    public function placeForBuyer(Customer $customer, array $data): SalesOrder
+    {
+        $owner = User::query()->findOrFail($customer->owner_id);
+        $orderDate = $data['order_date'] ?? now()->toDateString();
+
+        $lines = [];
+        foreach ($data['lines'] ?? [] as $row) {
+            $product = Product::findOrFail($row['product_id']);
+            $price = $this->pricing->effectivePrice($customer, $product, $orderDate);
+            $lines[] = [
+                'product_id' => $product->id,
+                'qty' => $row['qty'],
+                'uom' => $row['uom'] ?? $product->uom,
+                'rate' => $price['effective_price'],
+            ];
+        }
+
+        return $this->place([
+            'customer_id' => $customer->id,
+            'order_date' => $orderDate,
+            'remarks' => $data['remarks'] ?? null,
+            'lines' => $lines,
+        ], $owner);
+    }
+
+    /**
      * @param  array{customer_id:int,order_date?:string,remarks?:?string,lines:list<array{product_id:int,qty:float|string,rate:float|string,uom?:string}>}  $data
      */
     public function place(array $data, User $owner): SalesOrder
