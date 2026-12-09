@@ -130,6 +130,47 @@ class DemoSeeder extends Seeder
                 'phone' => '9000000008',
                 'territory' => 'Tamil Nadu',
             ],
+            'management' => [
+                'email' => 'management@garrisol.in',
+                'name' => 'Management',
+                'user_type' => UserType::MANAGEMENT,
+                'employee_code' => 'GAR-EMP-0009',
+                'phone' => '9000000009',
+                'territory' => 'Tamil Nadu',
+            ],
+            'invoicing' => [
+                'email' => 'invoicing@garrisol.in',
+                'name' => 'Invoicing Officer',
+                'user_type' => UserType::INVOICING,
+                'employee_code' => 'GAR-EMP-0010',
+                'phone' => '9000000010',
+                'territory' => 'Coimbatore',
+            ],
+            'dispatch' => [
+                'email' => 'dispatch@garrisol.in',
+                'name' => 'Dispatch Officer',
+                'user_type' => UserType::DISPATCH,
+                'employee_code' => 'GAR-EMP-0011',
+                'phone' => '9000000011',
+                'territory' => 'Coimbatore',
+            ],
+            'delivery' => [
+                'email' => 'delivery@garrisol.in',
+                'name' => 'Murugan S.',
+                'user_type' => UserType::DELIVERY_PERSON,
+                'employee_code' => 'GAR-EMP-0012',
+                'phone' => '9000000012',
+                'territory' => 'Tirupur',
+                'role' => 'DELIVERY',
+            ],
+            'employee' => [
+                'email' => 'employee@garrisol.in',
+                'name' => 'Staff Employee',
+                'user_type' => UserType::EMPLOYEE,
+                'employee_code' => 'GAR-EMP-0013',
+                'phone' => '9000000013',
+                'territory' => 'Coimbatore',
+            ],
         ];
 
         $users = [];
@@ -155,7 +196,7 @@ class DemoSeeder extends Seeder
                 );
             });
 
-            $user->syncRoles([$type->value]);
+            $user->syncRoles([$def['role'] ?? $type->value]);
             $users[$key] = $user;
         }
 
@@ -381,6 +422,12 @@ class DemoSeeder extends Seeder
                 ],
             )));
         }
+
+        $customers->first()?->forceFill([
+            'buyer_login_enabled' => true,
+            'buyer_password' => 'password',
+            'buyer_login_enabled_at' => now(),
+        ])->saveQuietly();
 
         return $customers->values();
     }
@@ -647,6 +694,18 @@ class DemoSeeder extends Seeder
                 0.2,
                 $invoices->count(),
             ));
+        }
+
+        app(\App\Services\HrService::class)->ensureEmployees();
+        $driver = \App\Models\Employee::query()->where('user_id', $users['delivery']->id)->first();
+        if ($driver) {
+            Dispatch::query()->where('status', DispatchStatus::POSTED)->orderBy('id')->limit(2)->update([
+                'assigned_employee_id' => $driver->id,
+                'delivery_status' => \App\Enums\DeliveryStatus::ASSIGNED->value,
+                'scheduled_on' => now()->toDateString(),
+                'slot' => 'Morning',
+                'driver_name' => $driver->name,
+            ]);
         }
 
         return $invoices->values();

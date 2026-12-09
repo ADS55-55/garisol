@@ -85,7 +85,7 @@ class Navigation
                     ['label' => 'Action Inbox', 'route' => 'command.inbox', 'icon' => 'inbox', 'permission' => null],
                     ['label' => 'Sales Analysis', 'route' => 'command.sales-analysis', 'icon' => 'trending-up', 'permission' => null],
                     ['label' => 'Collections & Receivables', 'route' => 'command.collections', 'icon' => 'wallet', 'permission' => null],
-                    ['label' => 'Inventory View', 'route' => 'command.inventory', 'icon' => 'boxes', 'permission' => null],
+                    ['label' => 'Inventory View', 'route' => 'command.inventory', 'icon' => 'boxes', 'permission' => 'inventory.view'],
                     ['label' => 'Team Performance', 'route' => 'command.performance', 'icon' => 'activity', 'permission' => 'targets.view'],
                     ['label' => 'Customer Intelligence', 'route' => 'command.intelligence', 'icon' => 'users-round', 'permission' => null],
                     ['label' => 'Approvals', 'route' => 'command.approvals', 'icon' => 'circle-check', 'permission' => 'approvals.view', 'active' => 'command.approvals*'],

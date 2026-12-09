@@ -44,7 +44,7 @@
                     <span style="width:{{ min(100, $usagePct) }}%;background:{{ $creditTone === 'danger' ? 'var(--danger)' : ($creditTone === 'warn' ? 'var(--warning)' : 'var(--green)') }}"></span>
                 </div>
                 <div class="gr-row" style="flex-wrap:wrap;font-size:12px;gap:16px">
-                    <span>Outstanding <strong>{{ format_inr($creditInfo['outstanding']) }}</strong></span>
+                    <span>Exposure (invoices + open orders) <strong>{{ format_inr($creditInfo['outstanding']) }}</strong></span>
                     <span>This order <strong>{{ format_inr($orderTotal) }}</strong></span>
                     <span>Projected <strong>{{ format_inr($projected) }}</strong></span>
                     <span>Limit <strong>{{ format_inr($creditInfo['credit_limit']) }}</strong></span>

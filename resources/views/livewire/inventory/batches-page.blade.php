@@ -33,7 +33,7 @@
                         <div class="r"><span>{{ $product?->item_code }}</span><span>{{ $unit }}</span></div>
                         {!! $barcode !!}
                         <div class="r"><b>{{ $primary->batch_no }}</b><span>Exp {{ $primary->expiry_date?->format('d M Y') ?: '—' }}</span></div>
-                        <div class="r"><span>Mfg {{ $primary->mfg_date?->format('d M Y') ?: '—' }}</span><span>Garrisol</span></div>
+                        <div class="r"><span>Mfg {{ $primary->mfg_date?->format('d M Y') ?: '—' }}</span><span>{{ $primary->packs->map(fn ($pack) => rtrim(rtrim(number_format((float) $pack->count, 3, '.', ''), '0'), '.').'×'.$pack->pack_label)->join(' ') ?: 'Garrisol' }}</span></div>
                         @if ($hazard && $hazard !== 'NONE')
                             <span class="hz">{{ ucfirst(strtolower($hazard)) }}</span>
                         @endif

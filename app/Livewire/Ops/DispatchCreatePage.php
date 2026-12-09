@@ -34,6 +34,14 @@ class DispatchCreatePage extends Component
 
     public string $driver_name = '';
 
+    public string $transporter = '';
+
+    public string $driver_phone = '';
+
+    public string $dispatched_at = '';
+
+    public string $delivery_priority = 'normal';
+
     /** @var list<array{so_line_id:int,product_label:string,ordered:float,remaining:float,available:float,qty:float|string,allocations:list<array>}> */
     public array $lines = [];
 
@@ -43,7 +51,7 @@ class DispatchCreatePage extends Component
     {
         $this->authorize('create', Dispatch::class);
 
-        if (! in_array($order->status, [SalesOrderStatus::APPROVED, SalesOrderStatus::PARTIALLY_DISPATCHED], true)) {
+        if (! in_array($order->status, [SalesOrderStatus::APPROVED, SalesOrderStatus::PARTIALLY_DISPATCHED, SalesOrderStatus::INVOICED], true)) {
             abort(422, 'Order is not dispatchable.');
         }
 
@@ -201,6 +209,10 @@ class DispatchCreatePage extends Component
             'vehicle_no' => $this->vehicle_no ?: null,
             'eway_bill_no' => $this->eway_bill_no ?: null,
             'driver_name' => $this->driver_name ?: null,
+            'transporter' => $this->transporter ?: null,
+            'driver_phone' => $this->driver_phone ?: null,
+            'dispatched_at' => $this->dispatched_at ?: null,
+            'delivery_priority' => $this->delivery_priority ?: null,
             'lines' => $flatLines,
         ];
 

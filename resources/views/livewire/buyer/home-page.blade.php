@@ -23,8 +23,8 @@
         </div>
         <div class="buyer-kpi">
             <span>Outstanding</span>
-            <strong class="{{ ($snapshot['outstanding'] ?? 0) > 0 ? 'is-due' : '' }}">{{ format_inr($snapshot['outstanding'] ?? 0) }}</strong>
-            <em>Invoices + open orders</em>
+            <strong class="{{ ($snapshot['invoice_outstanding'] ?? 0) > 0 ? 'is-due' : '' }}">{{ format_inr($snapshot['invoice_outstanding'] ?? 0) }}</strong>
+            <em>Open invoices</em>
         </div>
         <div class="buyer-kpi">
             <span>Credit available</span>

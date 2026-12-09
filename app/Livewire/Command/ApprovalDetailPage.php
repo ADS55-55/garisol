@@ -107,6 +107,29 @@ class ApprovalDetailPage extends Component
             'Cheque leaf' => $this->approval->getFirstMedia('cheque_leaf'),
         ];
 
+        $customer = null;
+        $customerId = $payload['customer_id'] ?? null;
+        if (! $customerId && $this->approval->entity_type === Customer::class) {
+            $customerId = $this->approval->entity_id;
+        }
+        if ($customerId) {
+            $customer = Customer::query()->with(['grade', 'visits' => fn ($q) => $q->latest('visit_date')->limit(5), 'salesOrders' => fn ($q) => $q->latest('order_date')->limit(5)])->find($customerId);
+        }
+        $risk = null;
+        if ($customer) {
+            $receivables = app(\App\Services\ReceivablesService::class);
+            $overdue = $customer->invoices()->where('status', '!=', \App\Enums\InvoiceStatus::CANCELLED)->whereDate('due_date', '<', now()->toDateString())->get();
+            $risk = [
+                'outstanding' => $receivables->customerOutstanding($customer),
+                'overdue_days' => (int) ($overdue->max(fn ($invoice) => now()->diffInDays($invoice->due_date)) ?? 0),
+                'grade' => $customer->grade?->code,
+                'bounces' => (int) ($customer->bounced_count ?? 0),
+                'visits' => $customer->visits,
+                'orders' => $customer->salesOrders,
+                'receipts' => $customer->paymentReceipts()->latest('receipt_date')->limit(5)->get(),
+            ];
+        }
+
         return view('livewire.command.approval-detail-page', [
             'payload' => $payload,
             'context' => $context,
@@ -117,6 +140,8 @@ class ApprovalDetailPage extends Component
             'documents' => $documents,
             'isNewCustomer' => $this->approval->type === ApprovalType::NEW_CUSTOMER,
             'isPending' => in_array($this->approval->status, [ApprovalStatus::PENDING_L1, ApprovalStatus::PENDING_L2], true),
+            'risk' => $risk,
+            'standard' => $context,
         ])->layoutData([
             'workspace' => $this->workspace,
             'title' => 'Approval #'.$this->approval->id,

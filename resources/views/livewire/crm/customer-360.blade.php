@@ -80,14 +80,15 @@
         <div class="c360-kpi-grid">
             <div class="c360-kpi">
                 <div class="c360-kpi-label">Outstanding</div>
-                <div class="c360-kpi-value {{ ($creditSnapshot['outstanding'] ?? 0) > 0 ? 'is-due' : '' }}">
-                    {{ format_inr($creditSnapshot['outstanding'] ?? 0) }}
+                <div class="c360-kpi-value {{ ($creditSnapshot['invoice_outstanding'] ?? 0) > 0 ? 'is-due' : '' }}">
+                    {{ format_inr($creditSnapshot['invoice_outstanding'] ?? 0) }}
                 </div>
+                <div class="c360-kpi-foot">Exposure (invoices + open orders) {{ format_inr($creditSnapshot['outstanding'] ?? 0) }}</div>
                 <div class="c360-kpi-foot">
                     @if (($creditSnapshot['overdue_days'] ?? 0) > 0)
                         Overdue {{ $creditSnapshot['overdue_days'] }}d
                     @else
-                        Invoice + open orders
+                        Within terms
                     @endif
                 </div>
                 <div class="c360-kpi-spark">

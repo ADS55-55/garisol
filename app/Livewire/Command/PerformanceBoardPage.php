@@ -43,10 +43,20 @@ class PerformanceBoardPage extends Component
         $cards = collect($performance->leaderboard($on, includeAgents: true))
             ->sortByDesc('booked_actual')
             ->values();
+        $reports = \App\Models\VisitReport::query()
+            ->whereIn('status', ['open', 'overdue'])
+            ->with('visit.by')
+            ->get()
+            ->groupBy(fn ($report) => $report->visit?->by?->name ?: 'Unassigned')
+            ->map(fn ($rows) => [
+                'pending' => $rows->where('status', 'open')->count(),
+                'overdue' => $rows->where('status', 'overdue')->count(),
+            ]);
 
         return view('livewire.command.performance-board-page', [
             'cards' => $cards,
             'monthLabel' => $on->format('F Y'),
+            'reports' => $reports,
         ])->layoutData(['workspace' => $this->workspace, 'title' => 'Performance']);
     }
 }

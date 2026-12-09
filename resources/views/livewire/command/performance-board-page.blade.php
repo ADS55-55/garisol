@@ -68,4 +68,12 @@
             </tbody>
         </table>
     </div>
+    <div class="gr-card" style="margin-top:14px">
+        <h3>Visit reports</h3>
+        @forelse ($reports as $name => $row)
+            <div class="gr-between" style="padding:6px 0"><span>{{ $name }}</span><span>{{ $row['pending'] }} pending · {{ $row['overdue'] }} overdue</span></div>
+        @empty
+            <p class="gr-quiet">No open visit reports.</p>
+        @endforelse
+    </div>
 </section>

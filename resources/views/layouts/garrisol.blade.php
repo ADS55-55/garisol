@@ -12,6 +12,7 @@
             document.documentElement.setAttribute('data-theme', t);
         })();
     </script>
+    @livewireScriptConfig
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
@@ -117,11 +118,7 @@
             @if (!empty($topAction))
                 <a href="{{ $topAction['url'] }}" class="gr-btn">{{ $topAction['label'] }}</a>
             @endif
-            <button type="button" class="gr-search" title="Search">
-                <i data-lucide="search"></i>
-                <span style="flex:1;text-align:left">Search anything…</span>
-                <kbd class="gr-mono">⌘K</kbd>
-            </button>
+            <livewire:global-search />
             <livewire:notification-bell />
             <button type="button" class="gr-icon-btn" x-on:click="toggleTheme()" title="Toggle theme">
                 <i data-lucide="sun" x-show="theme === 'dark'"></i>
@@ -144,7 +141,6 @@
     <livewire:crm.log-visit-modal />
 @endauth
 
-@livewireScripts
 <script>
     document.addEventListener('livewire:navigated', () => window.refreshIcons && window.refreshIcons());
     document.addEventListener('livewire:init', () => {

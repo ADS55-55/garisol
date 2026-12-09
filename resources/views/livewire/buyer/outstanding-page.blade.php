@@ -9,11 +9,11 @@
     <div class="buyer-kpi-grid">
         <div class="buyer-kpi">
             <span>Outstanding</span>
-            <strong class="{{ ($snapshot['outstanding'] ?? 0) > 0 ? 'is-due' : '' }}">{{ format_inr($snapshot['outstanding'] ?? 0) }}</strong>
+            <strong class="{{ ($snapshot['invoice_outstanding'] ?? 0) > 0 ? 'is-due' : '' }}">{{ format_inr($snapshot['invoice_outstanding'] ?? 0) }}</strong>
         </div>
         <div class="buyer-kpi">
-            <span>Invoice outstanding</span>
-            <strong>{{ format_inr($snapshot['invoice_outstanding'] ?? 0) }}</strong>
+            <span>Exposure (invoices + open orders)</span>
+            <strong>{{ format_inr($snapshot['outstanding'] ?? 0) }}</strong>
         </div>
         <div class="buyer-kpi">
             <span>Open order total</span>

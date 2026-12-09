@@ -81,7 +81,7 @@
                 <span style="width:{{ min(100, $usagePct) }}%"></span>
             </div>
             <div class="po-credit-metrics">
-                <div><span>Outstanding</span><strong>{{ format_inr($creditInfo['outstanding']) }}</strong></div>
+                <div><span>Exposure (invoices + open orders)</span><strong>{{ format_inr($creditInfo['outstanding']) }}</strong></div>
                 <div><span>This order</span><strong>{{ format_inr($orderTotal) }}</strong></div>
                 <div><span>Projected</span><strong>{{ format_inr($projected) }}</strong></div>
                 <div><span>Limit</span><strong>{{ format_inr($creditInfo['credit_limit']) }}</strong></div>

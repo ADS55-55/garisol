@@ -32,6 +32,26 @@
                 <label class="gr-label">Driver</label>
                 <input class="gr-input" wire:model="driver_name">
             </div>
+            <div>
+                <label class="gr-label">Driver phone</label>
+                <input class="gr-input" wire:model="driver_phone">
+            </div>
+            <div>
+                <label class="gr-label">Transporter</label>
+                <input class="gr-input" wire:model="transporter">
+            </div>
+            <div>
+                <label class="gr-label">Dispatch time</label>
+                <input type="datetime-local" class="gr-input" wire:model="dispatched_at">
+            </div>
+            <div>
+                <label class="gr-label">Delivery priority</label>
+                <select class="gr-input" wire:model="delivery_priority">
+                    <option value="normal">Normal</option>
+                    <option value="high">High</option>
+                    <option value="urgent">Urgent</option>
+                </select>
+            </div>
         </div>
     </div>
 

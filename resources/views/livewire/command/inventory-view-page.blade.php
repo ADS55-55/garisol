@@ -16,6 +16,24 @@
         <a class="gr-card inv-kpi" href="{{ route('inv.quarantine') }}"><div class="gr-kpi-label">Quarantine lots</div><div class="gr-kpi-value">{{ $stock['quarantine'] }}</div></a>
     </div>
 
+    <div class="cmd-grid" style="margin-bottom:14px">
+        <div class="gr-card">
+            <h3>Inward vs outward this month</h3>
+            <div>Inward {{ number_format($flow['inward'], 3) }}</div>
+            <div>Outward {{ number_format($flow['outward'], 3) }}</div>
+            <div class="gr-quiet">Variance (adjustments) {{ number_format($flow['variance'], 3) }}</div>
+            <div>Open samples and trials {{ $flow['samples'] }}</div>
+        </div>
+        <div class="gr-card">
+            <h3>Fast movers</h3>
+            @forelse ($flow['fast'] as $row)<div>{{ $row->name }} · {{ $row->qty }}</div>@empty<div class="gr-quiet">No dispatch yet.</div>@endforelse
+        </div>
+        <div class="gr-card">
+            <h3>Slow movers</h3>
+            @forelse ($flow['slow'] as $name)<div>{{ $name }}</div>@empty<div class="gr-quiet">None flagged.</div>@endforelse
+        </div>
+    </div>
+
     @php
         $maxOf = function ($rows) {
             $max = 0;

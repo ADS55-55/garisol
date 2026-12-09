@@ -8,6 +8,12 @@
     </div>
     <x-cmd-links :reads="['OPS orders and invoices', 'CRM customers', 'Users']" :acts="[]" />
 
+    <div class="inv-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px">
+        <div class="gr-card inv-kpi"><div class="gr-kpi-label">This month billed</div><div class="gr-kpi-value">{{ format_inr($compare['this']) }}</div></div>
+        <div class="gr-card inv-kpi"><div class="gr-kpi-label">Month on month</div><div class="gr-kpi-value">{{ format_inr($compare['this'] - $compare['last']) }}</div><div class="gr-quiet">Against {{ format_inr($compare['last']) }} last month</div></div>
+        <div class="gr-card inv-kpi"><div class="gr-kpi-label">Year on year</div><div class="gr-kpi-value">{{ format_inr($compare['this'] - $compare['year']) }}</div><div class="gr-quiet">Against {{ format_inr($compare['year']) }} last year</div></div>
+    </div>
+
     <div class="gr-card" style="margin-bottom:14px">
         <h3>Booked vs billed vs collected</h3>
         <x-chart
@@ -63,7 +69,7 @@
         <div class="gr-card">
             <h3>By salesperson</h3>
             @foreach ($team as $card)
-                <x-cmd-bar :label="$card['name']" :value="$card['booked_actual']" :max="max(1, $team->max('booked_actual'))" :href="route('command.performance')" />
+                <x-cmd-bar :label="$card->name ?: 'Unassigned'" :value="$card->value" :max="max(1, $team->max('value'))" :href="auth()->user()?->can('orders.view') ? route('ops.orders') : null" />
             @endforeach
         </div>
         <div class="gr-card">

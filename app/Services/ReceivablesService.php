@@ -47,7 +47,7 @@ class ReceivablesService
             ->sum(fn ($n) => (float) $n->amount + (float) $n->gst_amount);
 
         $netBilled = max(0, $billed - $credits + $debits);
-        $outstanding = max(0, $netBilled - $collected);
+        $outstanding = $this->outstandingTotal();
         $rate = $netBilled > 0 ? round(($collected / $netBilled) * 100, 1) : 0.0;
 
         return [
@@ -59,6 +59,30 @@ class ReceivablesService
     }
 
     /**
+     * Invoice balance still owed. A PDC that has not cleared does not reduce this.
+     */
+    public function openInvoiceBalance(Invoice $invoice): float
+    {
+        return $this->payments->invoiceOpenBalance($invoice);
+    }
+
+    public function outstandingTotal(): float
+    {
+        return round((float) Invoice::query()
+            ->where('status', '!=', InvoiceStatus::CANCELLED)
+            ->get()
+            ->sum(fn (Invoice $invoice) => $this->openInvoiceBalance($invoice)), 2);
+    }
+
+    public function customerOutstanding(Customer $customer): float
+    {
+        return round((float) $customer->invoices()
+            ->where('status', '!=', InvoiceStatus::CANCELLED)
+            ->get()
+            ->sum(fn (Invoice $invoice) => $this->openInvoiceBalance($invoice)), 2);
+    }
+
+    /**
      * Ageing by customer or salesperson.
      *
      * @return Collection<int, array>
@@ -67,14 +91,14 @@ class ReceivablesService
     {
         $invoices = Invoice::query()
             ->with(['customer.owner'])
-            ->whereNotIn('status', [InvoiceStatus::PAID, InvoiceStatus::CANCELLED])
+            ->where('status', '!=', InvoiceStatus::CANCELLED)
             ->get()
-            ->filter(fn (Invoice $i) => $this->payments->invoiceOpenBalance($i) > 0.0001);
+            ->filter(fn (Invoice $i) => $this->openInvoiceBalance($i) > 0.0001);
 
         $groups = [];
 
         foreach ($invoices as $invoice) {
-            $balance = $this->payments->invoiceOpenBalance($invoice);
+            $balance = $this->openInvoiceBalance($invoice);
             $days = $invoice->due_date
                 ? max(0, (int) $invoice->due_date->startOfDay()->diffInDays(now()->startOfDay()))
                 : 0;
@@ -168,7 +192,7 @@ class ReceivablesService
                 'type' => 'RECEIPT',
                 'ref' => $r->receipt_number.' · '.$r->mode?->value,
                 'debit' => 0.0,
-                'credit' => (float) $r->amount,
+                'credit' => round((float) $r->allocations->whereNotNull('invoice_id')->sum('amount'), 2),
                 'meta' => ['receipt_id' => $r->id],
             ]);
         }

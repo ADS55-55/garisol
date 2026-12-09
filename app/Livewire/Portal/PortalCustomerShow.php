@@ -50,8 +50,7 @@ class PortalCustomerShow extends Component
         // Re-verify ownership on every render (leak test)
         $this->authorize('view', $this->customer);
         $this->customer->loadMissing('grade');
-        $ledger = $receivables->customerLedger($this->customer);
-        $outstanding = $ledger === [] ? 0 : (float) $ledger[array_key_last($ledger)]['balance'];
+        $outstanding = $receivables->customerOutstanding($this->customer);
         $overdue = Invoice::query()
             ->where('customer_id', $this->customer->id)
             ->whereNotIn('status', [InvoiceStatus::PAID, InvoiceStatus::CANCELLED])

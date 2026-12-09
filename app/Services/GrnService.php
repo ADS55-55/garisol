@@ -54,6 +54,8 @@ class GrnService
                 'msds_verified' => (bool) ($header['msds_verified'] ?? false),
                 'condition_note' => $header['condition_note'] ?? null,
                 'status' => 'POSTED',
+                'inward_type' => $header['inward_type'] ?? 'third_party',
+                'return_invoice_id' => ($header['inward_type'] ?? '') === 'customer_return' ? ($header['return_invoice_id'] ?? null) : null,
             ]);
 
             foreach ($lines as $row) {
@@ -123,6 +125,10 @@ class GrnService
                         'GRN '.$grn->grn_number.' accepted',
                         'available',
                     );
+
+                    if (! empty($row['packs']) && is_array($row['packs'])) {
+                        app(PackService::class)->set($batch, $row['packs']);
+                    }
                 }
 
                 if ($rejected > 0) {

@@ -28,7 +28,7 @@
             <h3>New vs repeat billing</h3>
             @php $billMax = max(1, $glance['new_billed'], $glance['repeat_billed']); @endphp
             <x-cmd-bar label="New customers" :value="$glance['new_billed']" :max="$billMax" :href="route('crm.customers')" />
-            <x-cmd-bar label="Repeat customers" :value="$glance['repeat_billed']" :max="$billMax" :href="route('ops.invoices')" />
+            <x-cmd-bar label="Repeat customers" :value="$glance['repeat_billed']" :max="$billMax" :href="gated_route('invoices.view', 'ops.invoices')" />
         </div>
     </div>
 

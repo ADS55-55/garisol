@@ -13,7 +13,11 @@
         <div class="gr-card inv-kpi"><div class="gr-kpi-label">On leave today</div><div class="gr-kpi-value">{{ $onLeave }}</div></div>
         <div class="gr-card inv-kpi"><div class="gr-kpi-label">Absent / late</div><div class="gr-kpi-value">{{ $absent }}</div><div class="gr-quiet">{{ $late }} late</div></div>
         <a class="gr-card inv-kpi" href="{{ route('hr.leave') }}"><div class="gr-kpi-label">Pending leave</div><div class="gr-kpi-value">{{ $pendingLeave }}</div></a>
-        <a class="gr-card inv-kpi" href="{{ route('hr.payroll') }}"><div class="gr-kpi-label">Payslips</div><div class="gr-kpi-value" style="font-size:18px">{{ $payslipLabel }}</div></a>
+        @can('hr.salary.view')
+            <a class="gr-card inv-kpi" href="{{ route('hr.payroll') }}"><div class="gr-kpi-label">Payslips</div><div class="gr-kpi-value" style="font-size:18px">{{ $payslipLabel }}</div></a>
+        @else
+            <div class="gr-card inv-kpi"><div class="gr-kpi-label">Payslips</div><div class="gr-kpi-value" style="font-size:18px">{{ $payslipLabel }}</div></div>
+        @endcan
     </div>
 
     <div class="cmd-grid">

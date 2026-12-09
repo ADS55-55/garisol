@@ -58,6 +58,31 @@ class ReportExportController extends Controller
             ]);
         }
 
+        if ($format === 'xlsx' || $format === 'excel') {
+            $headers = array_column($report['columns'], 'label');
+            $rows = [];
+            foreach ($built['rows'] as $row) {
+                $line = [];
+                foreach ($report['columns'] as $column) {
+                    $line[] = $row[$column['key']] ?? '';
+                }
+                $rows[] = $line;
+            }
+            if ($built['totals']) {
+                $line = [];
+                foreach ($report['columns'] as $column) {
+                    $line[] = $built['totals'][$column['key']] ?? '';
+                }
+                $rows[] = $line;
+            }
+            $binary = \App\Support\SimpleXlsx::binary($headers, $rows);
+
+            return response($binary, 200, [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'Content-Disposition' => 'attachment; filename="'.$key.'.xlsx"',
+            ]);
+        }
+
         return response()->streamDownload(function () use ($report, $built) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");

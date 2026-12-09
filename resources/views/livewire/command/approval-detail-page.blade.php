@@ -31,6 +31,33 @@
         </div>
     </header>
 
+    <div class="gr-grid-3" style="margin:12px 0">
+        <div class="gr-card">
+            <h3>Requested vs standard</h3>
+            @foreach ($payload as $key => $value)
+                @continue(is_array($value))
+                <div class="gr-between" style="padding:4px 0">
+                    <span>{{ str_replace('_', ' ', $key) }}</span>
+                    <span><b>{{ $display($value) }}</b> <span class="gr-quiet">{{ $display($standard[$key] ?? $context[$key] ?? null) }}</span></span>
+                </div>
+            @endforeach
+        </div>
+        @if ($risk)
+            <div class="gr-card">
+                <h3>Risk</h3>
+                <div>Outstanding {{ format_inr($risk['outstanding']) }}</div>
+                <div>Overdue {{ $risk['overdue_days'] }} days</div>
+                <div>Grade {{ $risk['grade'] ?: '—' }} · Bounces {{ $risk['bounces'] }}</div>
+            </div>
+            <div class="gr-card">
+                <h3>Interaction history</h3>
+                @foreach ($risk['visits'] as $visit)<div class="gr-quiet">Visit {{ $visit->visit_date?->format('d M Y') }}</div>@endforeach
+                @foreach ($risk['orders'] as $order)<div class="gr-quiet">Order {{ $order->so_number }}</div>@endforeach
+                @foreach ($risk['receipts'] as $receipt)<div class="gr-quiet">Payment {{ $receipt->receipt_number }} {{ format_inr($receipt->amount) }}</div>@endforeach
+            </div>
+        @endif
+    </div>
+
     @if (($context['risk_summary'] ?? null))
         <div class="gr-risk-strip">{{ $context['risk_summary'] }}</div>
     @endif

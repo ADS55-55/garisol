@@ -1,6 +1,6 @@
 import './bootstrap';
 
-import Alpine from 'alpinejs';
+import { Livewire, Alpine } from '../../vendor/livewire/livewire/dist/livewire.esm';
 import Chart from 'chart.js/auto';
 import { mountDotField } from './dot-field';
 import {
@@ -281,15 +281,17 @@ Alpine.data('grChart', (config) => ({
     },
 }));
 
-// Livewire 3 starts Alpine. Calling Alpine.start() here breaks wire:click.
+if (window.livewireScriptConfig) {
+    Livewire.start();
+} else {
+    Alpine.start();
+}
+
 document.addEventListener('livewire:init', () => {
     window.refreshIcons();
 });
 
 document.addEventListener('DOMContentLoaded', () => {
-    if (!window.Livewire) {
-        Alpine.start();
-    }
     window.refreshIcons();
 
     document.querySelectorAll('[data-dot-field]').forEach((el) => {

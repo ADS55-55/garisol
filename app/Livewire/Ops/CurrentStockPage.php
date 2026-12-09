@@ -70,6 +70,9 @@ class CurrentStockPage extends Component
     public function mount(): void
     {
         abort_unless(auth()->user()->can('inventory.view'), 403);
+        if ($incoming = request('q')) {
+            $this->search = (string) $incoming;
+        }
         $this->sortField = 'expiry_date';
         $this->sortDirection = 'asc';
     }
@@ -210,7 +213,7 @@ class CurrentStockPage extends Component
         $today = now()->startOfDay();
 
         $batches = StockBatch::query()
-            ->with(['product.chemicalGroup', 'product.category', 'product.unit', 'location.warehouse'])
+            ->with(['product.chemicalGroup', 'product.category', 'product.unit', 'location.warehouse', 'packs'])
             ->get();
 
         $saleable = $batches->filter(fn (StockBatch $b) => $b->status === StockBatchStatus::AVAILABLE);

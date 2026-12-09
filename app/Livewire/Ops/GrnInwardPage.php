@@ -14,12 +14,14 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 #[Layout('layouts.garrisol')]
 #[Title('GRN Inward')]
 class GrnInwardPage extends Component
 {
     use AuthorizesRequests;
+    use WithFileUploads;
 
     public string $workspace = 'INVENTORY';
 
@@ -32,6 +34,8 @@ class GrnInwardPage extends Component
     public string $flash = '';
 
     public ?string $postedNumber = null;
+
+    public $document = null;
 
     public function mount(GrnService $grns): void
     {
@@ -46,6 +50,8 @@ class GrnInwardPage extends Component
             'msds_verified' => false,
             'condition_note' => '',
             'hazard_override_note' => '',
+            'inward_type' => 'third_party',
+            'return_invoice_id' => null,
         ];
         $this->addLine();
     }
@@ -62,6 +68,8 @@ class GrnInwardPage extends Component
             'qty_rejected' => 0,
             'rate' => '',
             'location_id' => null,
+            'pack_qty' => '',
+            'pack_count' => '',
         ];
     }
 
@@ -95,7 +103,7 @@ class GrnInwardPage extends Component
         $validated = Validator::make($payload, (new StoreGrnRequest)->rules())->validate();
 
         // Product-level batch/expiry rules
-        foreach ($validated['lines'] as $i => $line) {
+        foreach ($validated['lines'] as $i => &$line) {
             $product = Product::find($line['product_id']);
             if ($product?->batch_tracked && blank($line['batch_no'] ?? null)) {
                 throw ValidationException::withMessages(["lines.$i.batch_no" => 'Batch number is required for this product.']);
@@ -103,7 +111,17 @@ class GrnInwardPage extends Component
             if ($product?->shelf_life_days && blank($line['expiry_date'] ?? null)) {
                 throw ValidationException::withMessages(["lines.$i.expiry_date" => 'Expiry date is required (shelf life set).']);
             }
+            if (! empty($line['pack_qty']) && ! empty($line['pack_count'])) {
+                $line['packs'] = [[
+                    'label' => rtrim(rtrim(number_format((float) $line['pack_qty'], 3, '.', ''), '0'), '.').' '.($product?->uom ?: 'kg'),
+                    'pack_qty' => $line['pack_qty'],
+                    'count' => $line['pack_count'],
+                ]];
+            }
         }
+        unset($line);
+
+        $this->validate(['document' => ['nullable', 'file', 'max:8192']]);
 
         try {
             $grn = $grns->post(array_merge($validated, [
@@ -112,6 +130,18 @@ class GrnInwardPage extends Component
                 'inspected_by' => $this->header['inspected_by'] ?? null,
                 'condition_note' => $this->header['condition_note'] ?? null,
             ]), auth()->user());
+            if ($this->document) {
+                $path = app(\App\Services\StorageService::class)->storeUploadedFile($this->document, 'grn');
+                \App\Models\Document::create([
+                    'documentable_type' => $grn->getMorphClass(),
+                    'documentable_id' => $grn->id,
+                    'label' => 'GRN document',
+                    'path' => $path,
+                    'original_name' => $this->document->getClientOriginalName(),
+                    'uploaded_by' => auth()->id(),
+                ]);
+                $this->document = null;
+            }
         } catch (\InvalidArgumentException $e) {
             throw ValidationException::withMessages(['hazard_override_note' => $e->getMessage()]);
         }

@@ -38,7 +38,7 @@ class BatchesPage extends Component
 
         if ($term !== '') {
             $batches = StockBatch::query()
-                ->with(['product.unit', 'location.warehouse', 'grn.supplier'])
+                ->with(['product.unit', 'location.warehouse', 'grn.supplier', 'packs'])
                 ->where(function ($q) use ($term) {
                     $q->where('batch_no', $term)
                         ->orWhere('batch_no', 'like', '%'.$term.'%');
@@ -75,21 +75,9 @@ class BatchesPage extends Component
 
     private function barcodeSvg(string $value): string
     {
-        $x = 6;
-        $bars = '';
-        $state = 0;
-        foreach (str_split($value) as $char) {
-            $state = ($state * 31 + ord($char)) & 0x7FFFFFFF;
-        }
-        while ($x < 294) {
-            $state = ($state * 1103515245 + 12345) & 0x7FFFFFFF;
-            $width = 1 + ($state % 3);
-            if ((($state >> 2) & 1) === 1) {
-                $bars .= '<rect x="'.$x.'" y="0" width="'.$width.'" height="56" fill="#111"/>';
-            }
-            $x += $width + 1;
-        }
+        $generator = new \Picqer\Barcode\BarcodeGeneratorSVG;
+        $svg = $generator->getBarcode($value, $generator::TYPE_CODE_128, 2, 56);
 
-        return '<svg viewBox="0 0 300 56" width="100%" height="56" role="img" aria-label="Barcode '.$value.'">'.$bars.'</svg>';
+        return str_replace('<svg', '<svg role="img" aria-label="Code 128 '.$value.'"', $svg);
     }
 }

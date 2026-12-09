@@ -32,6 +32,18 @@ class ApprovalsPage extends Component
     #[Url]
     public string $typeFilter = 'ALL';
 
+    #[Url]
+    public string $requester = '';
+
+    #[Url]
+    public string $customer = '';
+
+    #[Url]
+    public string $from = '';
+
+    #[Url]
+    public string $to = '';
+
     public string $flash = '';
 
     public ?int $rejectId = null;
@@ -119,6 +131,28 @@ class ApprovalsPage extends Component
         }
         if ($this->typeFilter !== 'ALL') {
             $query->where('type', $this->typeFilter);
+        }
+        if ($this->requester !== '') {
+            $query->whereHas('requestedBy', fn ($q) => $q->where('name', 'like', '%'.$this->requester.'%'));
+        }
+        if ($this->customer !== '') {
+            $like = '%'.$this->customer.'%';
+            $ids = \App\Models\Customer::query()
+                ->where('name', 'like', $like)
+                ->orWhere('customer_code', 'like', $like)
+                ->pluck('id');
+            $query->where(function ($q) use ($like, $ids) {
+                $q->where('payload->name', 'like', $like);
+                if ($ids->isNotEmpty()) {
+                    $q->orWhere(fn ($inner) => $inner->where('entity_type', \App\Models\Customer::class)->whereIn('entity_id', $ids));
+                }
+            });
+        }
+        if ($this->from !== '') {
+            $query->whereDate('created_at', '>=', $this->from);
+        }
+        if ($this->to !== '') {
+            $query->whereDate('created_at', '<=', $this->to);
         }
         $query->when(in_array(ApprovalStatus::PENDING_L1, $statuses, true), fn ($q) => $q->oldest(), fn ($q) => $q->latest());
 

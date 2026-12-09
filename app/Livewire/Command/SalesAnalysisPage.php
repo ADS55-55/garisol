@@ -4,7 +4,6 @@ namespace App\Livewire\Command;
 
 use App\Enums\SalesOrderStatus;
 use App\Services\DashboardService;
-use App\Services\PerformanceService;
 use App\Services\PipelineService;
 use App\Support\Navigation;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +24,7 @@ class SalesAnalysisPage extends Component
         abort_if(Navigation::isPortalUser(auth()->user()), 403);
     }
 
-    public function render(DashboardService $dashboard, PerformanceService $performance, PipelineService $pipeline)
+    public function render(DashboardService $dashboard, PipelineService $pipeline)
     {
         $figures = $dashboard->figures($this->period);
         $from = $figures['from'];
@@ -73,10 +72,20 @@ class SalesAnalysisPage extends Component
                 DB::raw('ROUND(SUM(so.grand_total), 2) as value'),
             ]);
 
-        $team = collect($performance->leaderboard(now(), includeAgents: true))
-            ->sortByDesc('booked_actual')
-            ->take(6)
-            ->values();
+        $people = DB::table('invoices')
+            ->join('sales_orders as so', 'so.id', '=', 'invoices.so_id')
+            ->leftJoin('users as u', 'u.id', '=', 'so.owner_id')
+            ->whereNull('invoices.deleted_at')
+            ->whereNull('so.deleted_at')
+            ->where('invoices.status', '!=', \App\Enums\InvoiceStatus::CANCELLED->value)
+            ->whereBetween('invoices.invoice_date', [$from, $to])
+            ->groupBy('u.id', 'u.name')
+            ->orderByDesc(DB::raw('SUM(invoices.grand_total)'))
+            ->limit(6)
+            ->get([
+                'u.name',
+                DB::raw('ROUND(SUM(invoices.grand_total), 2) as value'),
+            ]);
 
         return view('livewire.command.sales-analysis-page', [
             'figures' => $figures,
@@ -84,9 +93,23 @@ class SalesAnalysisPage extends Component
             'categories' => $categories,
             'products' => $products,
             'customers' => $dashboard->topCustomers(6, $from, $to),
-            'team' => $team,
+            'team' => $people,
             'territories' => $territories,
             'funnel' => $pipeline->columns(auth()->user()),
+            'compare' => [
+                'this' => $this->billedBetween(now()->startOfMonth(), now()),
+                'last' => $this->billedBetween(now()->subMonth()->startOfMonth(), now()->subMonth()->endOfMonth()),
+                'year' => $this->billedBetween(now()->subYear()->startOfMonth(), now()->subYear()->endOfMonth()),
+            ],
         ])->layoutData(['workspace' => $this->workspace, 'title' => 'Sales Analysis']);
+    }
+
+    private function billedBetween($from, $to): float
+    {
+        return round((float) DB::table('invoices')
+            ->whereNull('deleted_at')
+            ->where('status', '!=', \App\Enums\InvoiceStatus::CANCELLED->value)
+            ->whereBetween('invoice_date', [$from->toDateString(), $to->toDateString()])
+            ->sum('grand_total'), 2);
     }
 }

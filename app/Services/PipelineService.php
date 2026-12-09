@@ -20,7 +20,8 @@ class PipelineService
         $columns = [
             'lead' => ['key' => 'lead', 'label' => 'Lead', 'count' => 0, 'value' => 0.0, 'cards' => []],
             'contacted' => ['key' => 'contacted', 'label' => 'Contacted', 'count' => 0, 'value' => 0.0, 'cards' => []],
-            'quoted' => ['key' => 'quoted', 'label' => 'Quoted / Negotiating', 'count' => 0, 'value' => 0.0, 'cards' => []],
+            'quoted' => ['key' => 'quoted', 'label' => 'Quoted', 'count' => 0, 'value' => 0.0, 'cards' => []],
+            'negotiating' => ['key' => 'negotiating', 'label' => 'Negotiating', 'count' => 0, 'value' => 0.0, 'cards' => []],
             'ordered' => ['key' => 'ordered', 'label' => 'Order Placed', 'count' => 0, 'value' => 0.0, 'cards' => []],
             'invoiced' => ['key' => 'invoiced', 'label' => 'Invoiced', 'count' => 0, 'value' => 0.0, 'cards' => []],
             'collected' => ['key' => 'collected', 'label' => 'Collected', 'count' => 0, 'value' => 0.0, 'cards' => []],
@@ -44,7 +45,7 @@ class PipelineService
                 'value' => 0.0,
                 'url' => route('crm.leads'),
                 'meta' => $lead->status->value,
-            ];
+            ] + $this->stageMeta($lead);
             $columns[$stage]['cards'][] = $card;
             $columns[$stage]['count']++;
         }
@@ -74,13 +75,30 @@ class PipelineService
                 'value' => $value,
                 'url' => route('crm.customers.show', $customer),
                 'meta' => $customer->status->value,
-            ];
+            ] + $this->stageMeta($customer);
             $columns[$stage]['cards'][] = $card;
             $columns[$stage]['count']++;
             $columns[$stage]['value'] += $value;
         }
 
+        $previous = null;
+        foreach ($columns as &$column) {
+            $column['conversion'] = $previous && $previous > 0
+                ? round($column['count'] / $previous * 100, 1)
+                : null;
+            $previous = $column['count'];
+        }
+        unset($column);
+
         return array_values($columns);
+    }
+
+    private function stageMeta($record, string $dateField = 'created_at'): array
+    {
+        $since = $record->visits->first()?->visit_date ?? $record->{$dateField};
+        $days = $since ? (int) \Illuminate\Support\Carbon::parse($since)->diffInDays(now()) : 0;
+
+        return ['days' => $days, 'stalled' => $days >= 14];
     }
 
     private function leadStage(Lead $lead): string
@@ -92,8 +110,12 @@ class PipelineService
         $latest = $lead->visits->first();
         $outcome = $latest?->outcome;
 
-        if (in_array($outcome, [VisitOutcome::NEEDS_QUOTE, VisitOutcome::NEGOTIATING], true)) {
+        if ($outcome === VisitOutcome::NEEDS_QUOTE) {
             return 'quoted';
+        }
+
+        if ($outcome === VisitOutcome::NEGOTIATING) {
+            return 'negotiating';
         }
 
         if ($outcome === VisitOutcome::ORDER_PLACED) {
@@ -121,8 +143,12 @@ class PipelineService
 
         $latest = $customer->visits->first();
         $outcome = $latest?->outcome;
-        if (in_array($outcome, [VisitOutcome::NEEDS_QUOTE, VisitOutcome::NEGOTIATING], true)) {
+        if ($outcome === VisitOutcome::NEEDS_QUOTE) {
             return 'quoted';
+        }
+
+        if ($outcome === VisitOutcome::NEGOTIATING) {
+            return 'negotiating';
         }
 
         if ($latest) {

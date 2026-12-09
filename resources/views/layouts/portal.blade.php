@@ -12,6 +12,7 @@
             document.documentElement.setAttribute('data-theme', t);
         })();
     </script>
+    @livewireScriptConfig
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
@@ -118,7 +119,6 @@
     <livewire:crm.log-visit-modal />
 @endauth
 
-@livewireScripts
 <script>
     document.addEventListener('livewire:navigated', () => window.refreshIcons && window.refreshIcons());
     document.addEventListener('livewire:init', () => {

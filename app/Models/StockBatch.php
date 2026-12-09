@@ -33,6 +33,11 @@ class StockBatch extends BusinessModel
         return $this->belongsTo(Grn::class);
     }
 
+    public function packs()
+    {
+        return $this->hasMany(BatchPack::class, 'stock_batch_id');
+    }
+
     public function movements()
     {
         return $this->hasMany(StockMovement::class, 'batch_id');

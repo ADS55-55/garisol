@@ -141,7 +141,11 @@
                             $status = $batch->status?->value;
                         @endphp
                         <tr class="inv-sub" wire:key="batch-{{ $batch->id }}" x-show="(all && !shut[{{ $pid }}]) || open[{{ $pid }}]" x-cloak>
-                            <td><span class="gr-mono">{{ $batch->batch_no }}</span> <span class="gr-quiet">· {{ $batch->location?->bin_code }}</span></td>
+                            <td><span class="gr-mono">{{ $batch->batch_no }}</span> <span class="gr-quiet">· {{ $batch->location?->bin_code }}</span>
+                                @if ($batch->packs->isNotEmpty())
+                                    <div class="gr-quiet">{{ $batch->packs->map(fn ($pack) => rtrim(rtrim(number_format((float) $pack->count, 3, '.', ''), '0'), '.').' × '.$pack->pack_label)->join(' + ') }}</div>
+                                @endif
+                            </td>
                             <td class="gr-muted">Mfg {{ $batch->mfg_date?->format('d M Y') ?: '—' }}</td>
                             <td>
                                 <span class="inv-pack"><b>{{ rtrim(rtrim(number_format($qty, 3, '.', ''), '0'), '.') }}</b> {{ $unit }}</span>

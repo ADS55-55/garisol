@@ -154,6 +154,7 @@ class DashboardService
                     'detail' => ($v->next_action ?: 'Follow up').' · due '.$v->next_action_date,
                     'tone' => 'danger',
                     'url' => route('crm.followups'),
+                    'permission' => 'visits.view',
                     'sort' => Carbon::parse($v->next_action_date)->timestamp,
                 ]);
             }
@@ -166,6 +167,7 @@ class DashboardService
                     'detail' => $inv['customer'].' · '.$inv['days_overdue'].'d · '.format_inr($inv['balance']),
                     'tone' => 'danger',
                     'url' => route('ops.invoices.show', $inv['invoice_id']),
+                    'permission' => 'invoices.view',
                     'sort' => now()->timestamp - $inv['days_overdue'],
                 ]);
             }
@@ -189,6 +191,7 @@ class DashboardService
                     'detail' => $a->status.' · '.$ageH.'h waiting',
                     'tone' => 'warn',
                     'url' => route('command.approvals'),
+                    'permission' => 'approvals.view',
                     'sort' => Carbon::parse($a->created_at)->timestamp,
                 ]);
             }
@@ -219,6 +222,7 @@ class DashboardService
                     'detail' => $b->product_name.' · batch '.$b->batch_no.' · '.$b->expiry_date.' · qty '.$b->qty_available,
                     'tone' => 'warn',
                     'url' => route('inv.stock'),
+                    'permission' => 'inventory.view',
                     'sort' => Carbon::parse($b->expiry_date)->timestamp,
                 ]);
             }
@@ -252,6 +256,51 @@ class DashboardService
                     'detail' => $p->name.' · avail '.$p->available.' / reorder '.$p->reorder_level,
                     'tone' => 'warn',
                     'url' => route('inv.stock', ['belowReorder' => 1]),
+                    'permission' => 'inventory.view',
+                    'sort' => now()->timestamp,
+                ]);
+            }
+
+            $reports = \App\Models\VisitReport::query()
+                ->whereIn('status', ['open', 'overdue'])
+                ->where('deadline_at', '<=', now()->addHours(48))
+                ->with('visit.customer')
+                ->limit(8)
+                ->get();
+            foreach ($reports as $report) {
+                $items->push([
+                    'type' => 'visit_report',
+                    'label' => 'Visit report '.($report->status === 'overdue' ? 'past 48h' : 'near 48h'),
+                    'detail' => $report->visit?->customer?->name ?: 'Visit #'.$report->visit_id,
+                    'tone' => $report->status === 'overdue' ? 'danger' : 'warn',
+                    'url' => route('crm.visit-reports'),
+                    'permission' => 'visits.view',
+                    'sort' => $report->deadline_at?->timestamp ?? now()->timestamp,
+                ]);
+            }
+
+            $blocked = \App\Models\SalesOrder::query()->where('status', \App\Enums\SalesOrderStatus::PENDING_APPROVAL)->limit(8)->get();
+            foreach ($blocked as $order) {
+                $items->push([
+                    'type' => 'order',
+                    'label' => 'Order blocked on approval · '.$order->so_number,
+                    'detail' => $order->customer?->name,
+                    'tone' => 'warn',
+                    'url' => route('command.approvals'),
+                    'permission' => 'approvals.view',
+                    'sort' => $order->created_at?->timestamp ?? now()->timestamp,
+                ]);
+            }
+
+            $trials = \App\Models\Sample::query()->whereNull('closed_at')->limit(8)->get();
+            foreach ($trials as $sample) {
+                $items->push([
+                    'type' => 'trial',
+                    'label' => 'Trial pending',
+                    'detail' => $sample->product?->name ?: 'Sample #'.$sample->id,
+                    'tone' => 'warn',
+                    'url' => route('inv.samples'),
+                    'permission' => 'inventory.view',
                     'sort' => now()->timestamp,
                 ]);
             }

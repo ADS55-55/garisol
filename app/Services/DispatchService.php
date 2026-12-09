@@ -91,8 +91,9 @@ class DispatchService
         if (! in_array($order->status, [
             SalesOrderStatus::APPROVED,
             SalesOrderStatus::PARTIALLY_DISPATCHED,
+            SalesOrderStatus::INVOICED,
         ], true)) {
-            throw new InvalidArgumentException('Only APPROVED or PARTIALLY_DISPATCHED orders can be dispatched.');
+            throw new InvalidArgumentException('Only approved or invoiced orders can be dispatched.');
         }
 
         if (empty($data['lines'])) {
@@ -103,13 +104,24 @@ class DispatchService
             $order = SalesOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             $order->load(['lines.product', 'lines.dispatchLines']);
 
+            $invoiceId = \App\Models\Invoice::query()
+                ->where('so_id', $order->id)
+                ->where('status', '!=', \App\Enums\InvoiceStatus::CANCELLED)
+                ->latest('id')
+                ->value('id');
+
             $dispatch = Dispatch::create([
                 'dispatch_number' => $this->numbers->next('DISPATCH'),
                 'so_id' => $order->id,
+                'invoice_id' => $invoiceId,
                 'dispatch_date' => $data['dispatch_date'],
                 'vehicle_no' => $data['vehicle_no'] ?? null,
                 'eway_bill_no' => $data['eway_bill_no'] ?? null,
                 'driver_name' => $data['driver_name'] ?? null,
+                'transporter' => $data['transporter'] ?? null,
+                'driver_phone' => $data['driver_phone'] ?? null,
+                'dispatched_at' => $data['dispatched_at'] ?? null,
+                'delivery_priority' => $data['delivery_priority'] ?? null,
                 'status' => DispatchStatus::POSTED,
             ]);
 
@@ -195,6 +207,7 @@ class DispatchService
                     $dispatch,
                     $note,
                 );
+                app(PackService::class)->consume($batch, $qty);
             }
 
             $this->refreshOrderStatus($order);
@@ -283,7 +296,9 @@ class DispatchService
             ->whereIn('status', [
                 SalesOrderStatus::APPROVED,
                 SalesOrderStatus::PARTIALLY_DISPATCHED,
+                SalesOrderStatus::INVOICED,
             ])
+            ->whereDate('order_date', '<=', now()->toDateString())
             ->with(['customer', 'owner', 'lines.product', 'lines.dispatchLines']);
     }
 

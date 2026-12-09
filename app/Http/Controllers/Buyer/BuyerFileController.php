@@ -46,19 +46,16 @@ class BuyerFileController extends Controller
         $audit->log('buyer.ledger_'.$format, 'Customer', $customer->id, null, ['from' => $from, 'to' => $to], null, null, 'Buyer');
 
         if ($format === 'excel') {
-            $csv = fopen('php://temp', 'r+');
-            fwrite($csv, "\xEF\xBB\xBF");
-            fputcsv($csv, ['Date', 'Type', 'Reference', 'Debit', 'Credit', 'Balance']);
-            fputcsv($csv, [$from, 'Opening', '', '', '', $opening]);
+            $sheet = [[$from, 'Opening', '', '', '', $opening]];
             foreach ($rows as $row) {
-                fputcsv($csv, [$row['date'], $row['type'], $row['ref'], $row['debit'], $row['credit'], $row['balance']]);
+                $sheet[] = [$row['date'], $row['type'], $row['ref'], $row['debit'], $row['credit'], $row['balance']];
             }
-            fputcsv($csv, [$to, 'Closing', '', '', '', $closing]);
-            rewind($csv);
+            $sheet[] = [$to, 'Closing', '', '', '', $closing];
+            $binary = \App\Support\SimpleXlsx::binary(['Date', 'Type', 'Reference', 'Debit', 'Credit', 'Balance'], $sheet);
 
-            return response(stream_get_contents($csv), 200, [
-                'Content-Type' => 'text/csv; charset=UTF-8',
-                'Content-Disposition' => 'attachment; filename="ledger-'.$customer->customer_code.'.csv"',
+            return response($binary, 200, [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'Content-Disposition' => 'attachment; filename="ledger-'.$customer->customer_code.'.xlsx"',
             ]);
         }
 

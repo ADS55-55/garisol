@@ -53,7 +53,9 @@ use App\Livewire\Inventory\SamplesPage;
 use App\Livewire\Ops\AdjustmentsPage;
 use App\Livewire\Ops\CurrentStockPage;
 use App\Livewire\Ops\DispatchCreatePage;
+use App\Livewire\Ops\DispatchHistoryPage;
 use App\Livewire\Ops\DispatchQueuePage;
+use App\Livewire\Ops\InvoicingQueuePage;
 use App\Livewire\Ops\GrnInwardPage;
 use App\Livewire\Ops\InvoiceCreatePage;
 use App\Livewire\Ops\InvoiceDetailPage;
@@ -128,7 +130,6 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::get('/customers/{customer}', Customer360::class)
         ->middleware('permission:customers.view')
@@ -147,7 +148,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/inbox', InboxPage::class)->name('inbox');
         Route::get('/sales-analysis', SalesAnalysisPage::class)->name('sales-analysis');
         Route::get('/collections', CollectionsPage::class)->name('collections');
-        Route::get('/inventory', InventoryViewPage::class)->name('inventory');
+        Route::get('/inventory', InventoryViewPage::class)->middleware('permission:inventory.view')->name('inventory');
         Route::get('/intelligence', IntelligencePage::class)->name('intelligence');
     });
 
@@ -189,6 +190,8 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('permission:dispatch.create')->name('dispatch.create');
         Route::get('/dispatch/{dispatch}/challan', DeliveryChallanController::class)
             ->middleware('permission:dispatch.view')->name('dispatch.challan');
+        Route::get('/dispatch/{dispatch}/gate-pass', \App\Http\Controllers\Ops\GatePassController::class)
+            ->middleware('permission:dispatch.view')->name('dispatch.gate-pass');
         Route::get('/invoices', InvoicesIndexPage::class)
             ->middleware('permission:invoices.view')->name('invoices');
         Route::get('/invoices/create/{dispatch}', InvoiceCreatePage::class)
@@ -197,9 +200,9 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('permission:invoices.view')->name('invoices.show');
         Route::get('/invoices/{invoice}/print', TaxInvoicePrintController::class)
             ->middleware('permission:invoices.view')->name('invoices.print');
-        Route::get('/invoicing', $soon('OPS', 'Invoicing Queue', 'Dispatches ready to invoice, in the order they should be billed.'))
+        Route::get('/invoicing', InvoicingQueuePage::class)
             ->middleware('permission:invoices.view')->name('invoicing');
-        Route::get('/dispatch-history', $soon('OPS', 'Dispatch History', 'Completed dispatches with challan, vehicle, and invoice status.'))
+        Route::get('/dispatch-history', DispatchHistoryPage::class)
             ->middleware('permission:dispatch.view')->name('dispatch-history');
         Route::get('/deliveries', DeliveryBoardPage::class)
             ->middleware('permission:dispatch.view')->name('deliveries');

@@ -361,7 +361,7 @@ class InvoiceService
         $taxable = (float) $invoices->sum('total_taxable');
         $gst = (float) $invoices->sum(fn (Invoice $i) => (float) $i->cgst + (float) $i->sgst + (float) $i->igst);
         $grand = (float) $invoices->sum('grand_total');
-        $paid = (float) $invoices->sum(fn (Invoice $i) => (float) $i->allocations->sum('amount'));
+        $paid = (float) $invoices->sum(fn (Invoice $i) => $i->paidAmount());
 
         return [
             'count' => $invoices->count(),
@@ -371,6 +371,133 @@ class InvoiceService
             'paid' => round($paid, 2),
             'unpaid' => round(max(0, $grand - $paid), 2),
         ];
+    }
+
+    /**
+     * Invoice an approved order directly. Quantities may be partial, per line.
+     *
+     * @param  array<int, float|string>  $qtyByLineId
+     */
+    public function fromOrder(SalesOrder $order, array $qtyByLineId, User $by, ?string $invoiceDate = null): Invoice
+    {
+        return DB::transaction(function () use ($order, $qtyByLineId, $by, $invoiceDate) {
+            $order = SalesOrder::query()
+                ->whereKey($order->id)
+                ->lockForUpdate()
+                ->with(['customer', 'lines.product'])
+                ->firstOrFail();
+
+            if (! in_array($order->status, [
+                SalesOrderStatus::APPROVED,
+                SalesOrderStatus::PARTIALLY_DISPATCHED,
+                SalesOrderStatus::DISPATCHED,
+            ], true)) {
+                throw new InvalidArgumentException('Only an approved order can be invoiced from the queue.');
+            }
+
+            $customer = $order->customer;
+            if (! $customer) {
+                throw new InvalidArgumentException('Order has no customer.');
+            }
+
+            $invoiceDate = Carbon::parse($invoiceDate ?? now())->toDateString();
+            $companyState = (string) config('garrisol.company.state_code', '33');
+            $placeOfSupply = (string) ($customer->state_code ?: $companyState);
+            $intraState = $placeOfSupply === $companyState;
+
+            $builtLines = [];
+            $totalTaxable = $totalCgst = $totalSgst = $totalIgst = 0.0;
+
+            foreach ($order->lines as $line) {
+                $want = round((float) ($qtyByLineId[$line->id] ?? 0), 3);
+                if ($want <= 0) {
+                    continue;
+                }
+                $pending = $this->pendingInvoiceQty($line);
+                if ($want - $pending > 0.0001) {
+                    throw new InvalidArgumentException('Invoice quantity is above the pending quantity on '.$line->product?->item_code.'.');
+                }
+                $product = $line->product;
+                $rate = (float) $line->rate;
+                $gstPct = (float) $line->gst_rate_pct;
+                $taxable = round($want * $rate, 2);
+                $gst = round($taxable * $gstPct / 100, 2);
+                if ($intraState) {
+                    $cgst = round($gst / 2, 2);
+                    $sgst = round($gst - $cgst, 2);
+                    $igst = 0.0;
+                } else {
+                    $cgst = 0.0;
+                    $sgst = 0.0;
+                    $igst = $gst;
+                }
+                $builtLines[] = [
+                    'so_line_id' => $line->id,
+                    'product_id' => $line->product_id,
+                    'hsn_code' => (string) ($product->hsn_code ?? $line->hsn_code ?? ''),
+                    'qty' => $want,
+                    'uom' => $line->uom,
+                    'rate' => $rate,
+                    'taxable' => $taxable,
+                    'gst_rate_pct' => $gstPct,
+                    'cgst' => $cgst,
+                    'sgst' => $sgst,
+                    'igst' => $igst,
+                    'line_total' => round($taxable + $cgst + $sgst + $igst, 2),
+                ];
+                $totalTaxable += $taxable;
+                $totalCgst += $cgst;
+                $totalSgst += $sgst;
+                $totalIgst += $igst;
+            }
+
+            if ($builtLines === []) {
+                throw new InvalidArgumentException('Enter a quantity on at least one line.');
+            }
+
+            $grandTotal = round($totalTaxable + $totalCgst + $totalSgst + $totalIgst, 2);
+            $dueDate = Carbon::parse($invoiceDate)->addDays((int) $customer->credit_period_days)->toDateString();
+
+            $invoice = Invoice::create([
+                'invoice_number' => $this->numbers->next('INVOICE'),
+                'type' => InvoiceType::TAX_B2B,
+                'so_id' => $order->id,
+                'dispatch_id' => null,
+                'customer_id' => $customer->id,
+                'invoice_date' => $invoiceDate,
+                'due_date' => $dueDate,
+                'place_of_supply_state_code' => $placeOfSupply,
+                'total_taxable' => round($totalTaxable, 2),
+                'cgst' => round($totalCgst, 2),
+                'sgst' => round($totalSgst, 2),
+                'igst' => round($totalIgst, 2),
+                'grand_total' => $grandTotal,
+                'amount_in_words' => amount_in_words($grandTotal),
+                'status' => InvoiceStatus::UNPAID,
+            ]);
+
+            foreach ($builtLines as $line) {
+                InvoiceLine::create($line + ['invoice_id' => $invoice->id]);
+            }
+
+            $order->load('lines');
+            $fully = $order->lines->every(fn ($line) => $this->pendingInvoiceQty($line) <= 0.0001);
+            if ($fully && $order->status === SalesOrderStatus::APPROVED) {
+                $order->update(['status' => SalesOrderStatus::INVOICED]);
+            }
+
+            return $invoice->fresh(['lines.product', 'customer', 'salesOrder']);
+        });
+    }
+
+    public function pendingInvoiceQty($line): float
+    {
+        $invoiced = (float) InvoiceLine::query()
+            ->where('so_line_id', $line->id)
+            ->whereHas('invoice', fn ($q) => $q->where('status', '!=', InvoiceStatus::CANCELLED))
+            ->sum('qty');
+
+        return round(max(0, (float) $line->qty - $invoiced), 3);
     }
 
     /**

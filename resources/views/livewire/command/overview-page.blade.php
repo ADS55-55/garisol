@@ -10,27 +10,35 @@
 
     @php
         $cards = [
-            ['Booked', format_inr($figures['booked']), $figures['label'], route('ops.orders')],
-            ['Billed', format_inr($figures['billed']), $figures['label'], route('ops.invoices')],
-            ['Collected', format_inr($figures['collected']), $figures['label'], route('accounts.receipts')],
-            ['Outstanding', format_inr($figures['outstanding']), 'Open invoices', route('accounts.receivables')],
-            ['Overdue 60+', format_inr($figures['overdue60']), 'Of current outstanding', route('accounts.receivables')],
-            ['Pending approvals', number_format($figures['pending']), $figures['escalated'].' escalated', route('command.approvals')],
-            ['Stock value', format_inr($figures['stock_value']), 'Saleable, unit cost', route('inv.stock')],
-            ['Low stock', number_format($figures['low_stock']), 'Below reorder', route('inv.stock', ['belowReorder' => 1])],
-            ['Near expiry', number_format($figures['near_expiry']), 'Within the settings window', route('inv.alerts')],
-            ['New customers', number_format($figures['new_customers']), $figures['label'], route('crm.customers')],
-            ['Target achievement', $figures['target'].'%', 'Booked, this month', route('command.performance')],
-            ['Reports submitted late', number_format($figures['reports_late']), $figures['label'], route('crm.visit-reports')],
+            ['Booked', format_inr($figures['booked']), $figures['label'], gated_route('orders.view', 'ops.orders')],
+            ['Billed', format_inr($figures['billed']), $figures['label'], gated_route('invoices.view', 'ops.invoices')],
+            ['Collected', format_inr($figures['collected']), $figures['label'], gated_route('accounts.view', 'accounts.receipts')],
+            ['Outstanding', format_inr($figures['outstanding']), 'Open invoices', gated_route('accounts.view', 'accounts.receivables')],
+            ['Overdue 60+', format_inr($figures['overdue60']), 'Of current outstanding', gated_route('accounts.view', 'accounts.receivables')],
+            ['Pending approvals', number_format($figures['pending']), $figures['escalated'].' escalated', gated_route('approvals.view', 'command.approvals')],
+            ['Stock value', format_inr($figures['stock_value']), 'Saleable, unit cost', gated_route('inventory.view', 'inv.stock')],
+            ['Low stock', number_format($figures['low_stock']), 'Below reorder', gated_route('inventory.view', 'inv.stock', ['belowReorder' => 1])],
+            ['Near expiry', number_format($figures['near_expiry']), 'Within the settings window', gated_route('inventory.view', 'inv.alerts')],
+            ['New customers', number_format($figures['new_customers']), $figures['label'], gated_route('customers.view', 'crm.customers')],
+            ['Target achievement', $figures['target'].'%', 'Booked, this month', gated_route('targets.view', 'command.performance')],
+            ['Reports submitted late', number_format($figures['reports_late']), $figures['label'], gated_route('visits.view', 'crm.visit-reports')],
         ];
     @endphp
     <div class="inv-kpis">
         @foreach ($cards as [$label, $value, $hint, $url])
-            <a href="{{ $url }}" class="gr-card inv-kpi" style="text-decoration:none;color:inherit">
+            @if ($url)
+                <a href="{{ $url }}" class="gr-card inv-kpi" style="text-decoration:none;color:inherit">
+            @else
+                <div class="gr-card inv-kpi">
+            @endif
                 <div class="gr-kpi-label">{{ $label }}</div>
                 <div class="gr-kpi-value">{{ $value }}</div>
                 <div class="gr-quiet">{{ $hint }}</div>
-            </a>
+            @if ($url)
+                </a>
+            @else
+                </div>
+            @endif
         @endforeach
     </div>
 
@@ -66,7 +74,7 @@
                         :label="$label"
                         :value="$ageing['values'][$i]"
                         :max="max($ageing['values'] ?: [1])"
-                        :href="route('accounts.receivables')"
+                        :href="gated_route('accounts.view', 'accounts.receivables')"
                     />
                 @endforeach
             </div>
@@ -81,7 +89,9 @@
                     <b>{{ $item['label'] }}</b>
                     <small>{{ $item['detail'] }}</small>
                 </div>
-                <a class="gr-btn sm" href="{{ $item['url'] }}">Open</a>
+                @if (empty($item['permission']) || auth()->user()?->can($item['permission']))
+                    <a class="gr-btn sm" href="{{ $item['url'] }}">Open</a>
+                @endif
             </div>
         @empty
             <div class="cmd-row"><div><b>Nothing is waiting.</b><small>Approvals, overdue invoices, follow-ups and stock alerts land here.</small></div></div>

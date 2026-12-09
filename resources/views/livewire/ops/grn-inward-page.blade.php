@@ -78,6 +78,21 @@
                         @error('supplier_id') <div class="gr-error">{{ $message }}</div> @enderror
                     </div>
                     <div>
+                        <label class="gr-label">Inward type</label>
+                        <select class="gr-input" wire:model.live="header.inward_type">
+                            <option value="own_manufacturing">Own manufacturing</option>
+                            <option value="third_party">Third-party</option>
+                            <option value="customer_return">Customer return against invoice</option>
+                        </select>
+                    </div>
+                    @if (($header['inward_type'] ?? '') === 'customer_return')
+                        <div>
+                            <label class="gr-label">Return against invoice</label>
+                            <input class="gr-input" type="number" wire:model="header.return_invoice_id" placeholder="Invoice id">
+                            @error('return_invoice_id') <div class="gr-error">{{ $message }}</div> @enderror
+                        </div>
+                    @endif
+                    <div>
                         <label class="gr-label">Supplier invoice no</label>
                         <input class="gr-input" wire:model="header.supplier_invoice_no">
                         @error('supplier_invoice_no') <div class="gr-error">{{ $message }}</div> @enderror
@@ -104,6 +119,11 @@
                         @error('hazard_override_note') <div class="gr-error">{{ $message }}</div> @enderror
                     </div>
                     <label class="gr-row" style="font-size:13px"><input type="checkbox" class="gr-check" wire:model="header.msds_verified"> MSDS verified</label>
+                    <div class="s2">
+                        <label class="gr-label">Supporting document</label>
+                        <input class="gr-input" type="file" wire:model="document">
+                        @error('document') <div class="gr-error">{{ $message }}</div> @enderror
+                    </div>
                 </div>
 
                 <div class="gr-between" style="margin:16px 0 10px">
@@ -122,6 +142,7 @@
                                 <th>Accepted</th>
                                 <th>Rejected</th>
                                 <th>Rate</th>
+                                <th>Pack</th>
                                 <th>Zone</th>
                                 <th></th>
                             </tr>
@@ -145,6 +166,10 @@
                                     <td><input class="gr-input" type="number" step="0.001" wire:model.live="lines.{{ $i }}.qty_accepted"></td>
                                     <td><input class="gr-input" type="number" step="0.001" wire:model.live="lines.{{ $i }}.qty_rejected"></td>
                                     <td><input class="gr-input" type="number" step="0.01" wire:model="lines.{{ $i }}.rate"></td>
+                                    <td style="min-width:140px">
+                                        <input class="gr-input" type="number" step="0.001" placeholder="Size" wire:model="lines.{{ $i }}.pack_qty">
+                                        <input class="gr-input" type="number" step="0.001" placeholder="Count" wire:model="lines.{{ $i }}.pack_count" style="margin-top:4px">
+                                    </td>
                                     <td style="min-width:140px">
                                         <select class="gr-input" wire:model="lines.{{ $i }}.location_id">
                                             <option value="">…</option>

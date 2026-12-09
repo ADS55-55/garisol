@@ -12,6 +12,7 @@
             document.documentElement.setAttribute('data-theme', t);
         })();
     </script>
+@livewireScriptConfig
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
     <style>
@@ -120,6 +121,5 @@
         </div>
     </nav>
 </div>
-@livewireScripts
 </body>
 </html>

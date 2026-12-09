@@ -139,3 +139,27 @@ if (! function_exists('indian_number_to_words')) {
         return implode(' ', array_filter($parts));
     }
 }
+
+if (! function_exists('gated_route')) {
+    function gated_route(?string $permission, string $name, array $parameters = []): ?string
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return null;
+        }
+        if ($permission) {
+            $allowed = false;
+            foreach (explode('|', $permission) as $one) {
+                if ($user->can(trim($one))) {
+                    $allowed = true;
+                    break;
+                }
+            }
+            if (! $allowed) {
+                return null;
+            }
+        }
+
+        return route($name, $parameters);
+    }
+}

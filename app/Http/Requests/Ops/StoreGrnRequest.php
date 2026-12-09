@@ -23,6 +23,8 @@ class StoreGrnRequest extends FormRequest
             'msds_verified' => ['sometimes', 'boolean'],
             'condition_note' => ['nullable', 'string'],
             'hazard_override_note' => ['nullable', 'string', 'max:500'],
+            'inward_type' => ['nullable', 'in:own_manufacturing,third_party,customer_return'],
+            'return_invoice_id' => ['nullable', 'exists:invoices,id'],
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.product_id' => ['required', 'exists:products,id'],
             'lines.*.batch_no' => ['nullable', 'string', 'max:80'],
@@ -33,6 +35,8 @@ class StoreGrnRequest extends FormRequest
             'lines.*.qty_rejected' => ['required', 'numeric', 'min:0'],
             'lines.*.rate' => ['required', 'numeric', 'gt:0'],
             'lines.*.location_id' => ['required', 'exists:storage_locations,id'],
+            'lines.*.pack_qty' => ['nullable', 'numeric', 'gt:0'],
+            'lines.*.pack_count' => ['nullable', 'numeric', 'gt:0'],
         ];
     }
 
@@ -55,6 +59,9 @@ class StoreGrnRequest extends FormRequest
                 if (abs(($accepted + $rejected) - $received) > 0.0001) {
                     $validator->errors()->add("lines.$i.qty_received", 'Received must equal accepted + rejected.');
                 }
+            }
+            if ($this->input('inward_type') === 'customer_return' && blank($this->input('return_invoice_id'))) {
+                $validator->errors()->add('return_invoice_id', 'A customer return must name the invoice.');
             }
         });
     }

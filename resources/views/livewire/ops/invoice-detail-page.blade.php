@@ -19,8 +19,14 @@
         <div class="gr-row" style="gap:8px;flex-wrap:wrap">
             <a href="{{ route('ops.invoices') }}" class="gr-btn">All invoices</a>
             <a href="{{ route('ops.invoices.print', $invoice) }}" class="gr-btn primary" target="_blank">Print / PDF</a>
+            @if ($invoice->customer?->email)
+                <button type="button" class="gr-btn" wire:click="emailCustomer">Email to customer</button>
+            @endif
         </div>
     </div>
+    @if ($emailNote ?? false)
+        <p class="gr-quiet" style="margin:0 0 12px">{{ $emailNote }}</p>
+    @endif
 
     <div class="gr-grid-3" style="margin-bottom:16px">
         <div class="gr-card">

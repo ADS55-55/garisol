@@ -20,6 +20,15 @@
         @endforeach
     </div>
 
+    <div class="gr-grid-3" style="margin-bottom:12px">
+        <input class="gr-input" placeholder="Requester" wire:model.live.debounce.300ms="requester">
+        <input class="gr-input" placeholder="Customer" wire:model.live.debounce.300ms="customer">
+        <div style="display:flex;gap:8px">
+            <input class="gr-input" type="date" wire:model.live="from">
+            <input class="gr-input" type="date" wire:model.live="to">
+        </div>
+    </div>
+
     <div class="cmd-chips">
         <button type="button" class="{{ $typeFilter === 'ALL' ? 'on' : '' }}" wire:click="setType('ALL')">All <b>{{ $counts['ALL'] ?? 0 }}</b></button>
         @foreach ($types as $type)

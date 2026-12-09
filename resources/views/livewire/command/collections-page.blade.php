@@ -5,7 +5,9 @@
             @can('reports.view')<p><a href="{{ route('reports.show', ['key' => 'c3']) }}">Open report</a></p>@endcan
             <p>The same outstanding, ageing and receipts as Accounts. Overdue rows open the invoice.</p>
         </div>
-        <a class="gr-btn" href="{{ route('accounts.receivables') }}">Open receivables</a>
+        @can('accounts.view')
+            <a class="gr-btn" href="{{ route('accounts.receivables') }}">Open receivables</a>
+        @endcan
     </div>
     <x-cmd-links :reads="['ACCTS ledger, receipts, PDC']" :acts="['ACCTS receivables']" />
 
@@ -23,17 +25,17 @@
         <div class="gr-card">
             <h3>Ageing by customer</h3>
             @foreach ($byCustomer as $row)
-                <x-cmd-bar :label="$row['label']" :value="$row['total']" :max="$maxOf($byCustomer)" :href="route('accounts.ledger', ['customer' => $row['customer_id']])" />
+                <x-cmd-bar :label="$row['label']" :value="$row['total']" :max="$maxOf($byCustomer)" :href="gated_route('accounts.view', 'accounts.ledger', ['customer' => $row['customer_id']])" />
             @endforeach
         </div>
         <div class="gr-card">
             <h3>Ageing by salesperson</h3>
             @foreach ($byPerson as $row)
-                <x-cmd-bar :label="$row['label']" :value="$row['total']" :max="$maxOf($byPerson)" :href="route('accounts.receivables')" />
+                <x-cmd-bar :label="$row['label']" :value="$row['total']" :max="$maxOf($byPerson)" :href="gated_route('accounts.view', 'accounts.receivables')" />
             @endforeach
         </div>
         <div class="gr-card">
-            <h3>PDC maturity · {{ now()->format('F') }} <a class="cmd-drill" href="{{ route('accounts.cheques') }}">Cheque register</a></h3>
+            <h3>PDC maturity · {{ now()->format('F') }} @can('accounts.view')<a class="cmd-drill" href="{{ route('accounts.cheques') }}">Cheque register</a>@endcan</h3>
             @forelse ($pdcs as $pdc)
                 <div class="cmd-row" style="padding:8px 0">
                     <div style="flex:1">
@@ -64,9 +66,9 @@
             <tbody>
                 @forelse ($overdue as $row)
                     <tr>
-                        <td><a href="{{ route('crm.customers.show', $row['customer_id']) }}"><b>{{ $row['customer'] }}</b></a></td>
+                        <td>@if (auth()->user()?->can('customers.view'))<a href="{{ route('crm.customers.show', $row['customer_id']) }}"><b>{{ $row['customer'] }}</b></a>@else<b>{{ $row['customer'] }}</b>@endif</td>
                         <td>{{ $row['owner'] }}</td>
-                        <td><a href="{{ route('ops.invoices.show', $row['invoice_id']) }}">{{ $row['number'] }}</a></td>
+                        <td>@if (auth()->user()?->can('invoices.view'))<a href="{{ route('ops.invoices.show', $row['invoice_id']) }}">{{ $row['number'] }}</a>@else{{ $row['number'] }}@endif</td>
                         <td class="num">{{ $row['days'] }}</td>
                         <td class="num">{{ format_inr($row['balance']) }}</td>
                         <td>{{ $row['bounces'] ?: '0' }}</td>
