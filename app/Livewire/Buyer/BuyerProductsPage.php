@@ -38,6 +38,7 @@ class BuyerProductsPage extends Component
                     ->where('name', 'like', $term)
                     ->orWhere('item_code', 'like', $term));
             })
+            ->with(['media', 'documents'])
             ->orderBy('name')
             ->paginate(20);
 

@@ -1,109 +1,95 @@
-<section class="gr-content appr-page">
-    <div class="appr-head">
+<section class="gr-content">
+    <div class="inv-head">
         <div>
-            <h1 class="gr-heading">Approvals</h1>
-            <p class="gr-subheading">Command queue — onboarding, credit, pricing, stock, and notes. Filter by type, open a row for the full review.</p>
+            <h1>Approvals</h1>
+            <p>One queue for every approval. Sales Head decides first, Management second. Review opens the full decision.</p>
         </div>
-        <div class="appr-mode">
-            <button type="button" class="appr-mode-btn {{ $tab === 'queue' ? 'is-active' : '' }}" wire:click="setTab('queue')">Queue</button>
-            <button type="button" class="appr-mode-btn {{ $tab === 'history' ? 'is-active' : '' }}" wire:click="setTab('history')">History</button>
-        </div>
+        @if ($level === '1')
+            <span class="gr-pill">Level 1 only</span>
+        @endif
     </div>
+    <x-cmd-links :reads="['OPS orders', 'CRM onboarding and rates', 'ACCTS notes', 'INV adjustments']" :acts="['Requester notification']" />
 
     @if ($flash)
         <div class="gr-flash">{{ $flash }}</div>
     @endif
 
-    <div class="appr-type-bar" role="tablist" aria-label="Approval types">
-        <button
-            type="button"
-            class="appr-type-chip {{ $typeFilter === 'ALL' ? 'is-active' : '' }}"
-            wire:click="setType('ALL')"
-        >
-            <span>All</span>
-            <strong>{{ $counts['ALL'] ?? 0 }}</strong>
-        </button>
-        @foreach ($types as $type)
-            <button
-                type="button"
-                class="appr-type-chip {{ $typeFilter === $type->value ? 'is-active' : '' }}"
-                wire:click="setType('{{ $type->value }}')"
-                title="{{ $type->label() }}"
-            >
-                <span>{{ $type->label() }}</span>
-                <strong>{{ $counts[$type->value] ?? 0 }}</strong>
-            </button>
+    <div class="inv-seg" style="margin-bottom:12px">
+        @foreach (['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected', 'sent_back' => 'Sent back'] as $key => $label)
+            <button type="button" class="{{ $activeTab === $key ? 'on' : '' }}" wire:click="setTab('{{ $key }}')">{{ $label }} {{ $tabCounts[$key] ?? 0 }}</button>
         @endforeach
     </div>
 
-    <div class="appr-table-wrap">
-        <table class="appr-table">
+    <div class="cmd-chips">
+        <button type="button" class="{{ $typeFilter === 'ALL' ? 'on' : '' }}" wire:click="setType('ALL')">All <b>{{ $counts['ALL'] ?? 0 }}</b></button>
+        @foreach ($types as $type)
+            <button type="button" class="{{ $typeFilter === $type->value ? 'on' : '' }}" wire:click="setType('{{ $type->value }}')">{{ $type->label() }} <b>{{ $counts[$type->value] ?? 0 }}</b></button>
+        @endforeach
+    </div>
+
+    @if ($rejectId)
+        <div class="gr-card" style="margin-bottom:12px;display:flex;gap:8px;align-items:center">
+            <input class="gr-input" style="flex:1" wire:model="rejectReason" placeholder="Reason is required to reject">
+            @error('rejectReason') <span class="gr-quiet">{{ $message }}</span> @enderror
+            <button type="button" class="gr-btn" wire:click="$set('rejectId', null)">Cancel</button>
+            <button type="button" class="gr-btn danger" wire:click="confirmReject">Reject</button>
+        </div>
+    @endif
+
+    <div class="gr-table-wrap">
+        <table class="gr-table">
             <thead>
                 <tr>
+                    <th>Request</th>
                     <th>Type</th>
-                    <th>Requested by</th>
-                    <th>Subject</th>
-                    <th>Status</th>
-                    <th>When</th>
+                    <th>Requested</th>
+                    <th>By</th>
+                    <th>Level</th>
+                    <th>Waiting</th>
                     <th></th>
                 </tr>
             </thead>
             <tbody>
                 @forelse ($items as $item)
                     @php
-                        $itemEscalated = $approvals->isEscalated($item);
                         $payload = $item->payload ?? [];
-                        $subject = $payload['name']
+                        $summary = $payload['name']
                             ?? $payload['customer_name']
-                            ?? ($item->entity_type ? class_basename($item->entity_type).' #'.$item->entity_id : '—');
-                        $openUrl = route('command.approvals.show', $item);
+                            ?? $payload['reason']
+                            ?? ($item->entity ? class_basename($item->entity_type).' #'.$item->entity_id : '—');
+                        $escalated = $approvals->isEscalated($item);
+                        $pending = in_array($item->status, [\App\Enums\ApprovalStatus::PENDING_L1, \App\Enums\ApprovalStatus::PENDING_L2], true);
+                        $canAct = auth()->user()->can('approve', $item);
                     @endphp
-                    <tr
-                        class="{{ $itemEscalated ? 'is-escalated' : '' }}"
-                        wire:key="appr-row-{{ $item->id }}"
-                        onclick="window.location='{{ $openUrl }}'"
-                        role="link"
-                        tabindex="0"
-                        onkeydown="if(event.key==='Enter'){window.location='{{ $openUrl }}'}"
-                    >
+                    <tr wire:key="apr-{{ $item->id }}">
+                        <td class="gr-mono">#{{ $item->id }}</td>
+                        <td><span class="gr-pill">{{ $item->type->label() }}</span></td>
+                        <td>{{ is_scalar($summary) ? $summary : '—' }}</td>
                         <td>
-                            <span class="appr-pill">{{ $item->type->label() }}</span>
+                            {{ $item->requestedBy?->name ?? 'Unknown' }}
+                            <div class="gr-quiet">{{ $item->created_at?->timezone('Asia/Kolkata')->format('d M · H:i') }}</div>
                         </td>
+                        <td>{{ $item->status === \App\Enums\ApprovalStatus::PENDING_L2 ? 'L2' : ($item->status === \App\Enums\ApprovalStatus::PENDING_L1 ? 'L1' : str_replace('_', ' ', $item->status->value)) }}</td>
                         <td>
-                            <div class="appr-strong">{{ $item->requestedBy?->name ?? 'Unknown' }}</div>
-                        </td>
-                        <td>
-                            <div class="appr-subject">{{ is_scalar($subject) ? $subject : '—' }}</div>
-                        </td>
-                        <td>
-                            <span class="appr-status {{ $item->status === \App\Enums\ApprovalStatus::PENDING_L2 ? 'warn' : '' }}">
-                                {{ str_replace('_', ' ', $item->status->value) }}
-                            </span>
-                            @if ($itemEscalated)
-                                <span class="appr-status warn">Escalated</span>
+                            @if ($escalated)
+                                <span class="gr-pill danger">{{ $item->created_at?->diffForHumans(now(), true) }} · escalated</span>
+                            @else
+                                {{ $item->created_at?->diffForHumans(now(), true) }}
                             @endif
                         </td>
-                        <td class="appr-when">{{ $item->created_at?->timezone('Asia/Kolkata')->format('d M Y H:i') }}</td>
-                        <td class="appr-open">
-                            <a href="{{ $openUrl }}" class="gr-btn primary" style="height:30px;font-size:11px" onclick="event.stopPropagation()">Open</a>
+                        <td style="text-align:right;white-space:nowrap">
+                            @if ($pending && $canAct)
+                                <button type="button" class="gr-btn sm primary" wire:click="quickApprove({{ $item->id }})">Approve</button>
+                                <button type="button" class="gr-btn sm danger" wire:click="$set('rejectId', {{ $item->id }})">Reject</button>
+                            @endif
+                            <a class="gr-btn sm" href="{{ route('command.approvals.show', $item) }}">Review</a>
                         </td>
                     </tr>
                 @empty
-                    <tr>
-                        <td colspan="6" class="appr-empty">
-                            No {{ $tab === 'history' ? 'history' : 'pending' }} items
-                            @if ($typeFilter !== 'ALL')
-                                for {{ \App\Enums\ApprovalType::tryFrom($typeFilter)?->label() ?? $typeFilter }}
-                            @endif.
-                            @if ($typeFilter === 'NEW_CUSTOMER' && $tab === 'queue')
-                                New customer approvals from agent onboarding land here.
-                            @endif
-                        </td>
-                    </tr>
+                    <tr><td colspan="7" class="gr-muted">Nothing in this tab.</td></tr>
                 @endforelse
             </tbody>
         </table>
     </div>
-
-    <x-data-table-pagination :paginator="$items" />
+    <div style="margin-top:12px">{{ $items->links() }}</div>
 </section>

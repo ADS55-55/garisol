@@ -7,6 +7,7 @@ use App\Http\Requests\Ops\StoreCreditDebitNoteRequest;
 use App\Livewire\Concerns\WithDataTable;
 use App\Models\CreditDebitNote;
 use App\Models\Invoice;
+use App\Models\ReturnCase;
 use App\Services\NoteService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\Validator;
@@ -26,7 +27,10 @@ class NotesPage extends Component
     use WithFileUploads;
     use WithPagination;
 
-    public string $workspace = 'OPS';
+    public string $workspace = 'ACCOUNTS';
+
+    #[Url]
+    public string $type = 'credit';
 
     public bool $showModal = false;
 
@@ -39,16 +43,34 @@ class NotesPage extends Component
 
     public string $flash = '';
 
+    public ?int $returnCaseId = null;
+
     public function mount(): void
     {
         abort_unless(auth()->user()->can('accounts.view'), 403);
+        $this->type = strtolower((string) request('type', $this->type)) === 'debit' ? 'debit' : 'credit';
         $this->resetForm();
+        if ($this->type === 'debit') {
+            $this->form['type'] = NoteType::DEBIT->value;
+        }
+        $invoiceId = request()->integer('invoice');
+        if ($invoiceId && auth()->user()->can('accounts.create')) {
+            $this->returnCaseId = request()->integer('return_case') ?: null;
+            $this->selectInvoice($invoiceId);
+            if (request('type') === 'DEBIT') {
+                $this->form['type'] = NoteType::DEBIT->value;
+            }
+            $this->showModal = true;
+        }
     }
 
     public function openModal(): void
     {
         abort_unless(auth()->user()->can('accounts.create'), 403);
         $this->resetForm();
+        if ($this->type === 'debit') {
+            $this->form['type'] = NoteType::DEBIT->value;
+        }
         $this->showModal = true;
     }
 
@@ -63,6 +85,7 @@ class NotesPage extends Component
         ];
         $this->evidence = [];
         $this->invoiceSearch = '';
+        $this->returnCaseId = null;
     }
 
     public function selectInvoice(int $id): void
@@ -78,6 +101,10 @@ class NotesPage extends Component
     {
         abort_unless(auth()->user()->can('accounts.create'), 403);
 
+        if (($this->form['type'] ?? '') === NoteType::DEBIT->value && $this->evidence === []) {
+            throw ValidationException::withMessages(['evidence' => 'A debit note needs evidence before it can be submitted.']);
+        }
+
         $payload = $this->form;
         $validated = Validator::make(
             array_merge($payload, ['evidence' => $this->evidence]),
@@ -90,6 +117,10 @@ class NotesPage extends Component
             throw ValidationException::withMessages(['reason' => $e->getMessage()]);
         }
 
+        if ($this->returnCaseId) {
+            ReturnCase::query()->whereKey($this->returnCaseId)->update(['note_id' => $note->id]);
+        }
+
         $this->flash = "Note submitted for approval (ref {$note->id}).";
         $this->showModal = false;
         $this->resetForm();
@@ -99,6 +130,7 @@ class NotesPage extends Component
     {
         $items = CreditDebitNote::query()
             ->with(['customer', 'invoice', 'approvalRequest'])
+            ->where('type', $this->type === 'debit' ? NoteType::DEBIT : NoteType::CREDIT)
             ->when($this->search, function ($q) {
                 $term = '%'.$this->search.'%';
                 $q->where(fn ($inner) => $inner
@@ -136,7 +168,7 @@ class NotesPage extends Component
             'canCreate' => auth()->user()->can('accounts.create'),
         ])->layoutData([
             'workspace' => $this->workspace,
-            'title' => 'Credit / Debit Notes',
+            'title' => $this->type === 'debit' ? 'Debit Notes' : 'Credit Notes',
         ]);
     }
 }

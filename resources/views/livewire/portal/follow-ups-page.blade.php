@@ -103,4 +103,16 @@
             </div>
         @endforelse
     </div>
+
+    @if ($commitments->isNotEmpty())
+        <div class="gr-kpi-label" style="margin:16px 0 8px">Payment commitments</div>
+        @foreach ($commitments as $commitment)
+            <div class="portal-row">
+                <div>
+                    <b>{{ $commitment->customer?->name }}</b>
+                    <div class="gr-quiet">{{ format_inr($commitment->amount) }} · {{ $commitment->mode }} · follow up {{ $commitment->follow_up_on?->format('d M') }}</div>
+                </div>
+            </div>
+        @endforeach
+    @endif
 </section>

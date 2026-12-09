@@ -1,215 +1,90 @@
-<section class="gr-content overview">
-    <div class="gr-between" style="align-items:flex-start;margin-bottom:16px;flex-wrap:wrap;gap:10px">
+<section class="gr-content">
+    <div class="inv-head">
         <div>
-            <h1 class="gr-heading">Good {{ $greeting }}, {{ $firstName }}.</h1>
-            <p class="gr-subheading">Command overview · live rollups (cached 60s)</p>
+            <h1>Good {{ $greeting }}, {{ $firstName }}.</h1>
+            <p>Live numbers across sales, collections, stock and the team. {{ $figures['label'] }}. Click a card to open the list behind it.</p>
         </div>
-        <a href="{{ route('command.performance') }}" class="gr-btn">Performance board</a>
+        <x-cmd-period :period="$period" />
     </div>
+    <x-cmd-links :reads="['OPS orders', 'ACCTS receipts', 'INV stock', 'CRM visits']" :acts="['Approvals', 'Action Inbox']" />
 
-    {{-- KPI cards --}}
-    <div class="overview-kpis">
-        @foreach ($kpis as $kpi)
-            <a href="{{ $kpi['url'] }}" class="gr-card overview-kpi {{ !empty($kpi['glow']) ? 'glow-collected' : '' }}">
-                <div class="gr-between" style="margin-bottom:6px">
-                    <div class="gr-kpi-label" style="margin:0">{{ $kpi['label'] }}</div>
-                    <span class="overview-delta {{ $kpi['delta_positive'] ? 'up' : 'down' }}">
-                        {{ $kpi['delta_pct'] > 0 ? '+' : '' }}{{ $kpi['delta_pct'] }}%
-                    </span>
-                </div>
-                <div class="gr-kpi-value" style="font-size:24px;margin-bottom:8px">
-                    @if ($kpi['format'] === 'money')
-                        {{ format_inr($kpi['value']) }}
-                    @elseif ($kpi['format'] === 'pct')
-                        {{ $kpi['value'] }}%
-                    @else
-                        {{ number_format($kpi['value']) }}
-                    @endif
-                </div>
-                <div style="height:36px">
-                    <x-chart
-                        :id="'kpi-spark-'.$kpi['id']"
-                        type="line"
-                        :labels="$kpi['spark']['labels']"
-                        :datasets="[[
-                            'label' => $kpi['label'],
-                            'data' => $kpi['spark']['values'],
-                            'borderColor' => !empty($kpi['glow']) ? '#4ade80' : '#1f7a4c',
-                            'backgroundColor' => 'transparent',
-                            'borderWidth' => 1.25,
-                        ]]"
-                        :height="36"
-                    />
-                </div>
+    @php
+        $cards = [
+            ['Booked', format_inr($figures['booked']), $figures['label'], route('ops.orders')],
+            ['Billed', format_inr($figures['billed']), $figures['label'], route('ops.invoices')],
+            ['Collected', format_inr($figures['collected']), $figures['label'], route('accounts.receipts')],
+            ['Outstanding', format_inr($figures['outstanding']), 'Open invoices', route('accounts.receivables')],
+            ['Overdue 60+', format_inr($figures['overdue60']), 'Of current outstanding', route('accounts.receivables')],
+            ['Pending approvals', number_format($figures['pending']), $figures['escalated'].' escalated', route('command.approvals')],
+            ['Stock value', format_inr($figures['stock_value']), 'Saleable, unit cost', route('inv.stock')],
+            ['Low stock', number_format($figures['low_stock']), 'Below reorder', route('inv.stock', ['belowReorder' => 1])],
+            ['Near expiry', number_format($figures['near_expiry']), 'Within the settings window', route('inv.alerts')],
+            ['New customers', number_format($figures['new_customers']), $figures['label'], route('crm.customers')],
+            ['Target achievement', $figures['target'].'%', 'Booked, this month', route('command.performance')],
+            ['Reports submitted late', number_format($figures['reports_late']), $figures['label'], route('crm.visit-reports')],
+        ];
+    @endphp
+    <div class="inv-kpis">
+        @foreach ($cards as [$label, $value, $hint, $url])
+            <a href="{{ $url }}" class="gr-card inv-kpi" style="text-decoration:none;color:inherit">
+                <div class="gr-kpi-label">{{ $label }}</div>
+                <div class="gr-kpi-value">{{ $value }}</div>
+                <div class="gr-quiet">{{ $hint }}</div>
             </a>
         @endforeach
     </div>
 
-    <div class="overview-main">
+    <div class="inv-split">
         <div class="gr-card">
-            <div class="gr-between" style="margin-bottom:10px">
-                <div>
-                    <div class="gr-kpi-label" style="margin-bottom:2px">Booked vs Billed vs Collected</div>
-                    <div class="gr-quiet" style="font-size:11px">Last 90 days · danger tint = billed↔collected gap</div>
-                </div>
-            </div>
+            <h3>Booked vs billed vs collected · 6 months <a class="cmd-drill" href="{{ route('command.sales-analysis') }}">Sales analysis</a></h3>
             <x-chart
-                id="hero-trend"
-                type="line"
-                :labels="$hero['labels']"
-                :show-legend="true"
-                :show-y="true"
-                :height="280"
-                :datasets="[
-                    [
-                        'label' => 'Booked',
-                        'data' => $hero['booked'],
-                        'borderColor' => '#1f7a4c',
-                        'backgroundColor' => 'transparent',
-                        'borderWidth' => 2,
-                    ],
-                    [
-                        'label' => 'Billed',
-                        'data' => $hero['billed'],
-                        'borderColor' => '#c9a227',
-                        'backgroundColor' => 'transparent',
-                        'borderWidth' => 2,
-                    ],
-                    [
-                        'label' => 'Collected',
-                        'data' => $hero['collected'],
-                        'borderColor' => '#4a90d9',
-                        'borderWidth' => 2,
-                        'fill' => [
-                            'target' => '-1',
-                            'above' => 'rgba(220,90,90,.22)',
-                            'below' => 'rgba(220,90,90,.22)',
-                        ],
-                    ],
-                ]"
-            />
-        </div>
-
-        <div class="gr-card">
-            <div class="gr-kpi-label" style="margin-bottom:10px">Receivables ageing</div>
-            <x-chart
-                id="ageing-bar"
+                id="cmd-trend"
                 type="bar"
-                :labels="['Outstanding']"
+                :labels="$trend['labels']"
                 :show-legend="true"
                 :show-y="true"
-                :height="280"
+                :height="220"
+                :options="['scales' => ['x' => ['stacked' => false], 'y' => ['stacked' => false]]]"
                 :datasets="[
-                    [
-                        'label' => '0–15',
-                        'data' => [$ageing['values'][0] ?? 0],
-                        'backgroundColor' => 'rgba(31,122,76,.65)',
-                        'borderWidth' => 0,
-                        'borderRadius' => 4,
-                    ],
-                    [
-                        'label' => '16–30',
-                        'data' => [$ageing['values'][1] ?? 0],
-                        'backgroundColor' => 'rgba(74,144,217,.65)',
-                        'borderWidth' => 0,
-                    ],
-                    [
-                        'label' => '31–60',
-                        'data' => [$ageing['values'][2] ?? 0],
-                        'backgroundColor' => 'rgba(217,146,43,.65)',
-                        'borderWidth' => 0,
-                    ],
-                    [
-                        'label' => '60+',
-                        'data' => [$ageing['values'][3] ?? 0],
-                        'backgroundColor' => 'rgba(220,90,90,.65)',
-                        'borderWidth' => 0,
-                        'borderRadius' => 4,
-                    ],
+                    ['label' => 'Booked', 'data' => $trend['booked'], 'backgroundColor' => '#1f7a4d'],
+                    ['label' => 'Billed', 'data' => $trend['billed'], 'backgroundColor' => '#a78bfa'],
+                    ['label' => 'Collected', 'data' => $trend['collected'], 'backgroundColor' => '#4f8cff'],
                 ]"
             />
-            <a href="{{ route('ops.accounts.receivables') }}" class="gr-btn" style="margin-top:12px;height:28px">Open receivables</a>
+        </div>
+        <div class="gr-card">
+            <h3>Receivables ageing <a class="cmd-drill" href="{{ route('command.collections') }}">Collections</a></h3>
+            @php $total = max(1, $ageingTotal); $colors = ['var(--ok)', 'var(--warning)', 'var(--info)', 'var(--danger)']; @endphp
+            <div class="ac-stack">
+                @foreach ($ageing['values'] as $i => $amount)
+                    <i style="width:{{ ($amount / $total) * 100 }}%;background:{{ $colors[$i] ?? 'var(--muted)' }}"></i>
+                @endforeach
+            </div>
+            <div style="margin-top:12px">
+                @foreach ($ageing['labels'] as $i => $label)
+                    <x-cmd-bar
+                        :label="$label"
+                        :value="$ageing['values'][$i]"
+                        :max="max($ageing['values'] ?: [1])"
+                        :href="route('accounts.receivables')"
+                    />
+                @endforeach
+            </div>
         </div>
     </div>
 
-    <div class="overview-three" style="margin-top:14px">
-        <div class="gr-card">
-            <div class="gr-between" style="margin-bottom:10px">
-                <div class="gr-kpi-label" style="margin:0">Action inbox</div>
-                <span class="gr-quiet" style="font-size:11px">{{ count($inbox) }} items</span>
-            </div>
-            <div class="overview-inbox">
-                @forelse ($inbox as $item)
-                    <a href="{{ $item['url'] }}" class="overview-inbox-row">
-                        <div>
-                            <div style="font-weight:600;font-size:12px">{{ $item['label'] }}</div>
-                            <div class="gr-muted" style="font-size:11px;margin-top:2px">{{ $item['detail'] }}</div>
-                        </div>
-                        <span class="gr-pill {{ $item['tone'] === 'danger' ? 'danger' : 'warn' }}">{{ str_replace('_', ' ', $item['type']) }}</span>
-                    </a>
-                @empty
-                    <p class="gr-muted" style="font-size:13px;margin:0">Inbox clear.</p>
-                @endforelse
-            </div>
-        </div>
-
-        <div class="gr-card">
-            <div class="gr-between" style="margin-bottom:10px">
-                <div class="gr-kpi-label" style="margin:0">Team · collected</div>
-                <a href="{{ route('command.performance') }}" class="gr-btn" style="height:28px">Full board</a>
-            </div>
-            @forelse ($team as $card)
-                <a href="{{ route('command.performance') }}" class="overview-rank-row">
-                    <span class="perf-rank">#{{ $card['rank'] }}</span>
-                    <div style="flex:1;min-width:0">
-                        <div style="font-weight:600;font-size:13px">{{ $card['name'] }}</div>
-                        <div class="gr-quiet" style="font-size:10px">
-                            @if (!empty($card['has_target']))
-                                {{ $card['collected_pct'] }}% collected
-                            @else
-                                No target
-                            @endif
-                        </div>
-                    </div>
-                    <span class="gr-mono" style="font-size:12px">{{ format_inr($card['collected_actual']) }}</span>
-                </a>
-            @empty
-                <p class="gr-muted" style="font-size:13px">No in-house sales yet.</p>
-            @endforelse
-        </div>
-
-        <div class="gr-card">
-            <div class="gr-kpi-label" style="margin-bottom:10px">Top customers · billed MTD</div>
-            @forelse ($topCustomers as $i => $row)
-                <a href="{{ route('crm.customers.show', $row['customer_id']) }}" class="overview-rank-row">
-                    <span class="gr-quiet" style="font-size:11px;width:18px">{{ $i + 1 }}</span>
-                    <div style="flex:1;min-width:0">
-                        <div style="font-weight:600;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ $row['name'] }}</div>
-                        <div class="gr-mono gr-quiet" style="font-size:10px">{{ $row['customer_code'] }}</div>
-                    </div>
-                    <span class="gr-mono" style="font-size:12px">{{ format_inr($row['billed']) }}</span>
-                </a>
-            @empty
-                <p class="gr-muted" style="font-size:13px">No invoices this month.</p>
-            @endforelse
-        </div>
-    </div>
-
-    <div class="gr-card" style="margin-top:14px">
-        <div class="gr-kpi-label" style="margin-bottom:10px">Top products · qty MTD</div>
-        <div class="overview-products">
-            @forelse ($topProducts as $i => $row)
-                <div class="overview-product">
-                    <span class="gr-quiet" style="font-size:11px">{{ $i + 1 }}</span>
-                    <div style="min-width:0">
-                        <div style="font-weight:600;font-size:12px">{{ $row['item_code'] }}</div>
-                        <div class="gr-muted" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ $row['name'] }}</div>
-                    </div>
-                    <span class="gr-mono">{{ rtrim(rtrim(number_format($row['qty'], 3, '.', ''), '0'), '.') }}</span>
+    <div class="cmd-section">Needs you now <a class="cmd-drill" href="{{ route('command.inbox') }}">Open Action Inbox</a></div>
+    <div class="cmd-inbox">
+        @forelse ($inbox as $item)
+            <div class="cmd-row">
+                <div>
+                    <b>{{ $item['label'] }}</b>
+                    <small>{{ $item['detail'] }}</small>
                 </div>
-            @empty
-                <p class="gr-muted" style="font-size:13px;margin:0">No orders this month.</p>
-            @endforelse
-        </div>
+                <a class="gr-btn sm" href="{{ $item['url'] }}">Open</a>
+            </div>
+        @empty
+            <div class="cmd-row"><div><b>Nothing is waiting.</b><small>Approvals, overdue invoices, follow-ups and stock alerts land here.</small></div></div>
+        @endforelse
     </div>
 </section>

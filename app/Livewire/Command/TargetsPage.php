@@ -5,6 +5,7 @@ namespace App\Livewire\Command;
 use App\Http\Requests\Command\BulkTargetsRequest;
 use App\Http\Requests\Command\UpsertTargetsRequest;
 use App\Models\Target;
+use App\Models\User;
 use App\Services\PerformanceService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\Validator;
@@ -124,11 +125,15 @@ class TargetsPage extends Component
                 : now()->setMonth($this->month)->setYear($this->year)->startOfMonth()
         );
 
+        $on = now()->setMonth($this->month)->setYear($this->year)->startOfMonth();
+        $cards = collect($performance->leaderboard($on, includeAgents: false))->keyBy('user_id');
+        $people = User::query()->with('branch')->whereIn('id', collect($this->rows)->pluck('user_id'))->get()->keyBy('id');
+
         return view('livewire.command.targets-page', [
             'workingDaysLeft' => $working,
-            'workingDaysInMonth' => $performance->workingDaysInMonth(
-                now()->setMonth($this->month)->setYear($this->year)
-            ),
+            'workingDaysInMonth' => $performance->workingDaysInMonth($on),
+            'cards' => $cards,
+            'people' => $people,
         ])->layoutData(['workspace' => $this->workspace, 'title' => 'Set Targets']);
     }
 

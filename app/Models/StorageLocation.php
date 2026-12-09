@@ -10,6 +10,7 @@ class StorageLocation extends BusinessModel
     {
         return [
             'hazard_class' => HazardClass::class,
+            'is_active' => 'boolean',
         ];
     }
 

@@ -2,9 +2,11 @@
 
 namespace App\Livewire\Ops;
 
+use App\Enums\ApprovalType;
 use App\Enums\StockBatchStatus;
 use App\Http\Requests\Ops\StoreAdjustmentRequest;
 use App\Livewire\Concerns\WithDataTable;
+use App\Models\ApprovalRequest;
 use App\Models\StockBatch;
 use App\Models\StockVariance;
 use App\Services\AdjustmentService;
@@ -23,7 +25,9 @@ class AdjustmentsPage extends Component
     use WithDataTable;
     use WithPagination;
 
-    public string $workspace = 'OPS';
+    public string $workspace = 'INVENTORY';
+
+    public string $panel = 'count';
 
     public ?int $batchId = null;
 
@@ -87,12 +91,18 @@ class AdjustmentsPage extends Component
         $variances = StockVariance::query()
             ->with(['product', 'batch', 'countedBy'])
             ->latest()
-            ->limit(20)
+            ->limit(40)
+            ->get();
+
+        $writeOffs = ApprovalRequest::query()
+            ->where('type', ApprovalType::STOCK_WRITEOFF)
+            ->latest()
+            ->limit(30)
             ->get();
 
         $selected = $this->batchId ? StockBatch::with('product')->find($this->batchId) : null;
 
-        return view('livewire.ops.adjustments-page', compact('batches', 'variances', 'selected'))
+        return view('livewire.ops.adjustments-page', compact('batches', 'variances', 'selected', 'writeOffs'))
             ->layoutData(['workspace' => $this->workspace, 'title' => 'Adjustments']);
     }
 }

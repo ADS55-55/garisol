@@ -504,6 +504,7 @@ class Customer360 extends Component
             'prices',
             'orders',
             'invoices',
+            'samples',
             'payments',
             'ledger',
             'visits',

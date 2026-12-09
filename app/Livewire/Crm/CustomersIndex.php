@@ -68,7 +68,7 @@ class CustomersIndex extends Component
 
         $customers = Customer::query()
             ->ownedBy($user)
-            ->with(['paymentTerm'])
+            ->with(['paymentTerm', 'grade'])
             ->withMax('salesOrders as last_order_at', 'order_date')
             ->when($statusFilter !== null, fn ($q) => $q->where('status', $statusFilter))
             ->when($this->search !== '', function ($q) {

@@ -96,10 +96,7 @@ class LeadSourcesPanel extends Component
 
     public function delete(int $id): void
     {
-        $source = LeadSource::findOrFail($id);
-        $this->authorize('delete', $source);
-        $source->delete();
-        $this->flash = 'Source type deleted.';
+        $this->toggleActive($id);
     }
 
     public function render()

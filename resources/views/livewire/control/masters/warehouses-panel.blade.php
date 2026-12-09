@@ -25,7 +25,7 @@
                         <button type="button" class="gr-btn" wire:click="openEditWarehouse({{ $warehouse->id }})">Edit</button>
                     @endcan
                     @can('delete', $warehouse)
-                        <button type="button" class="gr-btn danger" wire:click="deleteWarehouse({{ $warehouse->id }})" wire:confirm="Delete warehouse and locations?">Delete</button>
+                        <button type="button" class="gr-btn danger" wire:click="deleteWarehouse({{ $warehouse->id }})" wire:confirm="Deactivate this warehouse?">Deactivate</button>
                     @endcan
                 </div>
             </div>
@@ -57,7 +57,7 @@
                                             <button type="button" class="gr-btn" wire:click="openEditLocation({{ $location->id }})">Edit</button>
                                         @endcan
                                         @can('delete', $location)
-                                            <button type="button" class="gr-btn danger" wire:click="deleteLocation({{ $location->id }})" wire:confirm="Delete location?">Delete</button>
+                                            <button type="button" class="gr-btn danger" wire:click="deleteLocation({{ $location->id }})" wire:confirm="Deactivate this location?">Deactivate</button>
                                         @endcan
                                     </div>
                                 </td>
@@ -84,7 +84,9 @@
                 </div>
                 <div class="gr-modal-body" style="display:grid;gap:12px">
                     <div><label class="gr-label">Name</label><input class="gr-input" wire:model="warehouseForm.name">@error('name') <div class="gr-error">{{ $message }}</div> @enderror</div>
+                    <div><label class="gr-label">Code</label><input class="gr-input" wire:model="warehouseForm.code"></div>
                     <div><label class="gr-label">Address</label><textarea class="gr-input" wire:model="warehouseForm.address"></textarea>@error('address') <div class="gr-error">{{ $message }}</div> @enderror</div>
+                    <label class="gr-row"><input type="checkbox" class="gr-check" wire:model="warehouseForm.is_active"> Active</label>
                 </div>
                 <div class="gr-modal-foot">
                     <button type="button" class="gr-btn" wire:click="$set('showWarehouseModal', false)">Cancel</button>
@@ -116,6 +118,9 @@
                         <div><label class="gr-label">Zone</label><input class="gr-input" wire:model="locationForm.zone"></div>
                         <div><label class="gr-label">Bin code</label><input class="gr-input" wire:model="locationForm.bin_code"></div>
                     </div>
+                    <div><label class="gr-label">Purpose</label><input class="gr-input" wire:model="locationForm.purpose"></div>
+                    <div><label class="gr-label">Capacity notes</label><input class="gr-input" wire:model="locationForm.capacity_notes"></div>
+                    <label class="gr-row"><input type="checkbox" class="gr-check" wire:model="locationForm.is_active"> Active</label>
                     <div>
                         <label class="gr-label">Hazard class</label>
                         <select class="gr-input" wire:model="locationForm.hazard_class">

@@ -4,6 +4,9 @@
             <div class="c360-hero-top">
                 <span class="c360-code">{{ $customer->customer_code }}</span>
                 <span class="cust-status tone-{{ $statusTone }}">{{ $statusLabel }}</span>
+                @if ($customer->grade)
+                    <span class="cust-status tone-active">Grade {{ $customer->grade->code }}</span>
+                @endif
                 @if ($customer->hasBuyerLogin())
                     <span class="cust-status tone-active">Buyer login live</span>
                 @endif
@@ -62,9 +65,10 @@
             'prices' => 'Price List',
             'orders' => 'Orders',
             'invoices' => 'Invoices',
+            'samples' => 'Samples',
             'payments' => 'Payments',
             'ledger' => 'Ledger',
-            'visits' => 'Visits',
+            'visits' => 'Visit reports',
             'documents' => 'Documents',
             'audit' => 'Audit',
         ] as $key => $label)
@@ -485,6 +489,36 @@
         @if ($invoices instanceof \Illuminate\Pagination\LengthAwarePaginator)
             <x-data-table-pagination :paginator="$invoices" />
         @endif
+    @endif
+
+    @if ($tab === 'samples')
+        @php $customerSamples = \App\Models\Sample::query()->where('customer_id', $customer->id)->with('versions')->latest()->get(); @endphp
+        <div class="gr-table-wrap">
+            <table class="gr-table">
+                <thead>
+                    <tr>
+                        <th>Sample</th>
+                        <th>Product</th>
+                        <th>Version</th>
+                        <th>Status</th>
+                        <th>Latest result</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($customerSamples as $sample)
+                        <tr>
+                            <td class="gr-mono">{{ $sample->sample_no }}</td>
+                            <td>{{ $sample->product_name }}</td>
+                            <td>{{ $sample->version_label }}</td>
+                            <td>{{ str_replace('_', ' ', $sample->status) }}</td>
+                            <td>{{ $sample->result ?: ($sample->versions->last()?->result ?: '—') }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5" class="gr-muted">No samples for this customer.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
     @endif
 
     @if ($tab === 'payments')

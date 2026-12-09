@@ -17,6 +17,7 @@ class DatabaseSeeder extends Seeder
             UnitOfMeasureSeeder::class,
             SettingSeeder::class,
             LeadSourceSeeder::class,
+            ControlWorkspaceSeeder::class,
             DemoSeeder::class,
         ]);
     }

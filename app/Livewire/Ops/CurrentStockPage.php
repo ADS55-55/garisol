@@ -3,19 +3,25 @@
 namespace App\Livewire\Ops;
 
 use App\Enums\StockBatchStatus;
+use App\Enums\StockMovementType;
 use App\Livewire\Concerns\WithDataTable;
 use App\Models\Category;
+use App\Models\ChemicalGroup;
 use App\Models\Product;
 use App\Models\StockBatch;
+use App\Models\StockMovement;
 use App\Models\Warehouse;
 use App\Services\AdjustmentService;
+use App\Services\Settings;
 use App\Services\StockService;
+use App\Support\SimpleXlsx;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[Layout('layouts.garrisol')]
 #[Title('Current Stock')]
@@ -25,7 +31,7 @@ class CurrentStockPage extends Component
     use WithDataTable;
     use WithPagination;
 
-    public string $workspace = 'OPS';
+    public string $workspace = 'INVENTORY';
 
     #[Url]
     public string $tab = 'stock';
@@ -33,6 +39,8 @@ class CurrentStockPage extends Component
     public string $filterCategory = '';
 
     public string $filterWarehouse = '';
+
+    public string $filterGroup = '';
 
     #[Url]
     public bool $expiring90 = false;
@@ -45,6 +53,19 @@ class CurrentStockPage extends Component
     public ?int $writeOffBatchId = null;
 
     public string $flash = '';
+
+    #[Url]
+    public string $segment = 'saleable';
+
+    public ?int $historyProductId = null;
+
+    public ?int $historyBatchId = null;
+
+    public string $historyType = '';
+
+    public string $historyFrom = '';
+
+    public string $historyTo = '';
 
     public function mount(): void
     {
@@ -94,56 +115,258 @@ class CurrentStockPage extends Component
         $this->flash = "Sweep complete — {$count} batch(es) marked EXPIRED.";
     }
 
-    public function render()
+    public function setSegment(string $segment): void
     {
-        $lowStockProductIds = Product::query()
-            ->where('reorder_level', '>', 0)
-            ->where('is_active', true)
-            ->get()
-            ->filter(function (Product $product) {
-                $available = (float) StockBatch::query()
-                    ->where('product_id', $product->id)
-                    ->where('status', StockBatchStatus::AVAILABLE)
-                    ->sum('qty_available');
+        $this->segment = in_array($segment, ['saleable', 'sample', 'quarantine', 'all'], true) ? $segment : 'saleable';
+    }
 
-                return $available < (float) $product->reorder_level;
-            })
-            ->pluck('id');
+    public function openHistory(int $productId, ?int $batchId = null): void
+    {
+        $this->historyProductId = $productId;
+        $this->historyBatchId = $batchId ?: null;
+    }
 
-        if ($this->tab === 'quarantine') {
-            $batches = StockBatch::query()
-                ->with(['product.category', 'location.warehouse'])
-                ->whereIn('status', [StockBatchStatus::QUARANTINE, StockBatchStatus::HOLD])
-                ->when($this->search, function ($q) {
-                    $term = '%'.$this->search.'%';
-                    $q->where(fn ($inner) => $inner->where('batch_no', 'like', $term)
-                        ->orWhereHas('product', fn ($p) => $p->where('name', 'like', $term)->orWhere('item_code', 'like', $term)));
-                })
-                ->latest('id')
-                ->paginate($this->perPage);
-        } else {
-            $batches = StockBatch::query()
-                ->with(['product.category', 'location.warehouse'])
-                ->where('status', '!=', StockBatchStatus::EXPIRED)
-                ->when($this->filterCategory !== '', fn ($q) => $q->whereHas('product', fn ($p) => $p->where('category_id', $this->filterCategory)))
-                ->when($this->filterWarehouse !== '', fn ($q) => $q->whereHas('location', fn ($l) => $l->where('warehouse_id', $this->filterWarehouse)))
-                ->when($this->expiring90, fn ($q) => $q->whereNotNull('expiry_date')->whereDate('expiry_date', '<=', now()->addDays(90)))
-                ->when($this->belowReorder, fn ($q) => $q->whereIn('product_id', $lowStockProductIds))
-                ->when($this->search, function ($q) {
-                    $term = '%'.$this->search.'%';
-                    $q->where(fn ($inner) => $inner->where('batch_no', 'like', $term)
-                        ->orWhereHas('product', fn ($p) => $p->where('name', 'like', $term)->orWhere('item_code', 'like', $term)));
-                })
-                ->orderBy($this->sortField === 'qty_available' ? 'qty_available' : 'expiry_date', $this->sortDirection)
-                ->paginate($this->perPage);
+    public function closeHistory(): void
+    {
+        $this->historyProductId = null;
+        $this->historyBatchId = null;
+    }
+
+    public function exportStock(): StreamedResponse
+    {
+        $data = $this->stockData();
+        $rows = [];
+        foreach ($data['groups'] as $group) {
+            $product = $group['product'];
+            $rows[] = [
+                $product?->item_code,
+                $product?->name,
+                $product?->chemicalGroup?->name,
+                $group['saleable'],
+                $product?->reorder_level,
+                $group['value'],
+            ];
+            foreach ($group['batches'] as $batch) {
+                $rows[] = [
+                    $batch->batch_no,
+                    $batch->location?->bin_code,
+                    $batch->status?->value,
+                    (float) $batch->qty_available,
+                    (float) $batch->qty_quarantine,
+                    $batch->expiry_date?->format('Y-m-d'),
+                ];
+            }
         }
 
-        return view('livewire.ops.current-stock-page', [
-            'batches' => $batches,
+        $binary = SimpleXlsx::binary(
+            ['Code / batch', 'Name / location', 'Group / status', 'Available', 'Reorder / quarantine', 'Value / expiry'],
+            $rows,
+        );
+
+        return response()->streamDownload(fn () => print ($binary), 'current-stock.xlsx');
+    }
+
+    public function exportHistory(): StreamedResponse
+    {
+        abort_unless($this->historyProductId, 404);
+        $history = $this->historyPayload($this->historyProductId, $this->historyBatchId);
+        $rows = [];
+        foreach ($history['rows'] as $row) {
+            $movement = $row['movement'];
+            $rows[] = [
+                $movement->created_at?->timezone('Asia/Kolkata')->format('Y-m-d H:i'),
+                $movement->type?->value,
+                $movement->batch?->batch_no,
+                $row['in'],
+                $row['out'],
+                $row['balance'],
+                $movement->note,
+                $movement->by?->name,
+            ];
+        }
+
+        $binary = SimpleXlsx::binary(
+            ['Date', 'Type', 'Batch', 'In', 'Out', 'Balance', 'Note', 'By'],
+            $rows,
+        );
+
+        return response()->streamDownload(fn () => print ($binary), 'stock-movements.xlsx');
+    }
+
+    public function render()
+    {
+        $data = $this->stockData();
+
+        return view('livewire.ops.current-stock-page', $data)
+            ->layoutData(['workspace' => $this->workspace, 'title' => 'Current Stock']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function stockData(): array
+    {
+        $nearDays = (int) app(Settings::class)->inventory()['near_expiry_days'];
+        $today = now()->startOfDay();
+
+        $batches = StockBatch::query()
+            ->with(['product.chemicalGroup', 'product.category', 'product.unit', 'location.warehouse'])
+            ->get();
+
+        $saleable = $batches->filter(fn (StockBatch $b) => $b->status === StockBatchStatus::AVAILABLE);
+        $held = $batches->filter(fn (StockBatch $b) => in_array($b->status, [StockBatchStatus::QUARANTINE, StockBatchStatus::HOLD, StockBatchStatus::EXPIRED], true) || (float) $b->qty_quarantine > 0);
+
+        $availableByProduct = $saleable->groupBy('product_id')->map(fn ($rows) => (float) $rows->sum('qty_available'));
+        $belowIds = $availableByProduct->filter(function (float $qty, int $productId) use ($batches) {
+            $level = (float) ($batches->firstWhere('product_id', $productId)?->product?->reorder_level ?? 0);
+
+            return $level > 0 && $qty < $level;
+        })->keys();
+
+        $nearCount = $batches->filter(function (StockBatch $b) use ($today, $nearDays) {
+            if (! $b->expiry_date) {
+                return false;
+            }
+            $days = (int) $today->diffInDays($b->expiry_date->copy()->startOfDay(), false);
+
+            return $days >= 0 && $days <= $nearDays && ((float) $b->qty_available > 0 || (float) $b->qty_quarantine > 0);
+        })->count();
+
+        $filtered = $batches->filter(function (StockBatch $b) use ($today, $nearDays) {
+            if ($this->segment === 'saleable' && $b->status !== StockBatchStatus::AVAILABLE) {
+                return false;
+            }
+            if ($this->segment === 'sample' && $b->status !== StockBatchStatus::HOLD) {
+                return false;
+            }
+            if ($this->segment === 'quarantine' && ! in_array($b->status, [StockBatchStatus::QUARANTINE, StockBatchStatus::HOLD, StockBatchStatus::EXPIRED], true) && (float) $b->qty_quarantine <= 0) {
+                return false;
+            }
+            if ($this->filterCategory !== '' && (string) $b->product?->category_id !== (string) $this->filterCategory) {
+                return false;
+            }
+            if ($this->filterGroup !== '' && (string) $b->product?->chemical_group_id !== (string) $this->filterGroup) {
+                return false;
+            }
+            if ($this->filterWarehouse !== '' && (string) $b->location?->warehouse_id !== (string) $this->filterWarehouse) {
+                return false;
+            }
+            if ($this->expiring90 && $b->expiry_date) {
+                $days = (int) $today->diffInDays($b->expiry_date->copy()->startOfDay(), false);
+                if ($days < 0 || $days > $nearDays) {
+                    return false;
+                }
+            }
+            if ($this->search !== '') {
+                $hay = mb_strtolower(trim(($b->product?->name ?? '').' '.($b->product?->item_code ?? '').' '.$b->batch_no));
+                if (! str_contains($hay, mb_strtolower($this->search))) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+
+        $groups = $filtered->groupBy('product_id')->map(function ($rows) {
+            $product = $rows->first()->product;
+            $saleRows = $rows->filter(fn (StockBatch $b) => $b->status === StockBatchStatus::AVAILABLE);
+
+            return [
+                'product' => $product,
+                'batches' => $rows->sortBy(fn (StockBatch $b) => $b->expiry_date?->timestamp ?? PHP_INT_MAX)->values(),
+                'saleable' => (float) $saleRows->sum('qty_available'),
+                'value' => (float) $saleRows->sum(fn (StockBatch $b) => (float) $b->qty_available * (float) $b->unit_cost),
+            ];
+        })->sortBy(fn (array $g) => $g['product']?->name ?? '')->values();
+
+        if ($this->belowReorder) {
+            $groups = $groups->filter(function (array $g) {
+                $level = (float) ($g['product']?->reorder_level ?? 0);
+
+                return $level > 0 && $g['saleable'] < $level;
+            })->values();
+        }
+
+        $history = null;
+        if ($this->historyProductId) {
+            $history = $this->historyPayload($this->historyProductId, $this->historyBatchId);
+        }
+
+        return [
+            'groups' => $groups,
+            'nearDays' => $nearDays,
             'categories' => Category::orderBy('name')->get(),
+            'chemicalGroups' => ChemicalGroup::orderBy('name')->get(),
             'warehouses' => Warehouse::orderBy('name')->get(),
-            'lowStockCount' => $lowStockProductIds->count(),
-            'lowStockProductIds' => $lowStockProductIds,
-        ])->layoutData(['workspace' => $this->workspace, 'title' => 'Current Stock']);
+            'kpis' => [
+                'value' => (float) $saleable->sum(fn (StockBatch $b) => (float) $b->qty_available * (float) $b->unit_cost),
+                'skus' => $saleable->where('qty_available', '>', 0)->pluck('product_id')->unique()->count(),
+                'batches' => $saleable->where('qty_available', '>', 0)->count(),
+                'below' => $belowIds->count(),
+                'near' => $nearCount,
+                'quarantine_qty' => (float) $batches->sum('qty_quarantine'),
+                'quarantine_lots' => $held->filter(fn (StockBatch $b) => (float) $b->qty_quarantine > 0 || (float) $b->qty_available > 0)->count(),
+                'sample_qty' => (float) $batches->where('status', StockBatchStatus::HOLD)->sum(fn (StockBatch $b) => (float) $b->qty_available + (float) $b->qty_quarantine),
+            ],
+            'history' => $history,
+            'lowStockProductIds' => $belowIds,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function historyPayload(int $productId, ?int $batchId): array
+    {
+        $product = Product::with('unit')->find($productId);
+        $query = StockMovement::query()
+            ->with(['batch.location', 'by', 'refEntity'])
+            ->where('product_id', $productId)
+            ->when($batchId, fn ($q) => $q->where('batch_id', $batchId))
+            ->when($this->historyType !== '', fn ($q) => $q->where('type', $this->historyType))
+            ->when($this->historyFrom !== '', fn ($q) => $q->whereDate('created_at', '>=', $this->historyFrom))
+            ->when($this->historyTo !== '', fn ($q) => $q->whereDate('created_at', '<=', $this->historyTo))
+            ->orderBy('created_at')
+            ->orderBy('id');
+
+        $balance = 0.0;
+        $rows = $query->get()->map(function (StockMovement $movement) use (&$balance) {
+            $qty = (float) $movement->qty;
+            $signed = match ($movement->type) {
+                StockMovementType::INWARD => abs($qty),
+                StockMovementType::ADJUSTMENT => $qty,
+                default => -abs($qty),
+            };
+            $balance += $signed;
+
+            return [
+                'movement' => $movement,
+                'in' => $signed > 0 ? $signed : 0,
+                'out' => $signed < 0 ? abs($signed) : 0,
+                'balance' => $balance,
+            ];
+        });
+
+        $onHand = (float) StockBatch::query()->where('product_id', $productId)
+            ->when($batchId, fn ($q) => $q->whereKey($batchId))
+            ->get()
+            ->sum(fn (StockBatch $b) => (float) $b->qty_available + (float) $b->qty_quarantine);
+
+        $saleable = (float) StockBatch::query()->where('product_id', $productId)
+            ->when($batchId, fn ($q) => $q->whereKey($batchId))
+            ->where('status', StockBatchStatus::AVAILABLE)
+            ->sum('qty_available');
+
+        return [
+            'product' => $product,
+            'batch' => $batchId ? StockBatch::find($batchId) : null,
+            'rows' => $rows->reverse()->values(),
+            'in' => (float) $rows->sum('in'),
+            'out' => (float) $rows->sum('out'),
+            'on_hand' => $onHand,
+            'saleable' => $saleable,
+            'batch_count' => StockBatch::query()->where('product_id', $productId)->distinct('batch_no')->count('batch_no'),
+            'batches' => StockBatch::query()->where('product_id', $productId)->orderBy('batch_no')->get(['id', 'batch_no']),
+        ];
     }
 }

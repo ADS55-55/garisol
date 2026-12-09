@@ -70,6 +70,11 @@ class Visit extends BusinessModel implements HasMedia
         return $this->hasMany(self::class, 'parent_visit_id');
     }
 
+    public function report()
+    {
+        return $this->hasOne(VisitReport::class);
+    }
+
     public function followUpOwner()
     {
         return $this->belongsTo(User::class, 'follow_up_owner_id');

@@ -4,14 +4,21 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('code') · GARRISOL</title>
+    <script>
+        (function () {
+            var t = localStorage.getItem('garrisol-theme');
+            if (t !== 'light' && t !== 'dark') t = 'dark';
+            document.documentElement.setAttribute('data-theme', t);
+        })();
+    </script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body>
-<div class="gr-error-page" data-theme="dark">
+<div class="gr-error-page">
     <div class="gr-error-card">
         <div class="gr-brand" style="justify-content:center;margin-bottom:28px">
             <span class="gr-logo">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 2 21 7v10l-9 5-9-5V7l9-5Z" stroke="currentColor" stroke-width="1.6" fill="rgba(31,122,76,.15)"/><path d="m12 7 4.5 2.5v5L12 17l-4.5-2.5v-5L12 7Z" fill="#1f7a4c"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" width="18" height="18"><path d="M12 3 20.5 8v8L12 21 3.5 16V8L12 3Z" stroke="#111" stroke-width="1.6"/><path d="m12 8 3.8 2.1v4.2L12 16.4 8.2 14.3v-4.2L12 8Z" fill="#111"/></svg>
             </span>
             GARRISOL
         </div>

@@ -47,6 +47,11 @@ class Customer extends BusinessModel implements HasMedia
         return $this->belongsTo(PaymentTerm::class);
     }
 
+    public function grade()
+    {
+        return $this->belongsTo(CustomerGrade::class, 'grade_id');
+    }
+
     public function owner()
     {
         return $this->belongsTo(User::class, 'owner_id');

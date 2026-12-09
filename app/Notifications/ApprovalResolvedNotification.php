@@ -53,6 +53,9 @@ class ApprovalResolvedNotification extends Notification
             $payload['lead_id'] = (int) $leadId;
             $payload['url'] = route('portal.onboarding', $leadId);
         }
+        if ($status === ApprovalStatus::APPROVED && $this->request->type->value === 'NEW_CUSTOMER' && $this->request->entity_id) {
+            $payload['url'] = route('portal.customers.show', $this->request->entity_id);
+        }
 
         return $payload;
     }

@@ -77,6 +77,9 @@
 <div class="paper">
     <div class="head">
         <div>
+            @if (!empty($company['logo']))
+                <img src="{{ asset('storage/'.$company['logo']) }}" alt="" style="height:42px;display:block;margin-bottom:8px">
+            @endif
             <div class="brand">{{ $company['legal_name'] ?? $company['name'] ?? 'Garrisol' }}</div>
             <div style="margin-top:6px;color:var(--muted)">{{ $company['address'] ?? '' }}</div>
             <div style="margin-top:4px">

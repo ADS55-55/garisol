@@ -52,7 +52,7 @@ class AuthorizationShellTest extends TestCase
 
         $this->actingAs($agent)
             ->get('/dashboard')
-            ->assertRedirect(route('portal.home'));
+            ->assertRedirect(route('portal.today'));
 
         $this->actingAs($agent)
             ->get(route('portal.home'))

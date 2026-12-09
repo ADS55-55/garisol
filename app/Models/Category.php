@@ -25,4 +25,9 @@ class Category extends BusinessModel
     {
         return $this->hasMany(Product::class);
     }
+
+    public function defaultUnit()
+    {
+        return $this->belongsTo(UnitOfMeasure::class, 'default_uom_id');
+    }
 }

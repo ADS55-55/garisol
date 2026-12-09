@@ -39,9 +39,6 @@
                                         {{ $source->is_active ? 'Deactivate' : 'Activate' }}
                                     </button>
                                 @endcan
-                                @can('delete', $source)
-                                    <button type="button" class="gr-btn danger" wire:click="delete({{ $source->id }})" wire:confirm="Delete this source type?">Delete</button>
-                                @endcan
                             </div>
                         </td>
                     </tr>

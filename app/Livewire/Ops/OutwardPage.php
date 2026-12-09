@@ -7,6 +7,8 @@ use App\Http\Requests\Ops\StoreManualIssueRequest;
 use App\Livewire\Concerns\WithDataTable;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\Sample;
+use App\Models\SampleVersion;
 use App\Models\StockBatch;
 use App\Models\StockMovement;
 use App\Services\StockService;
@@ -26,10 +28,14 @@ class OutwardPage extends Component
     use WithDataTable;
     use WithPagination;
 
-    public string $workspace = 'OPS';
+    public string $workspace = 'INVENTORY';
 
     #[Url]
-    public string $tab = 'auto';
+    public string $tab = 'all';
+
+    public bool $showForm = false;
+
+    public bool $createSample = true;
 
     public array $form = [];
 
@@ -57,7 +63,7 @@ class OutwardPage extends Component
         abort_unless(auth()->user()->can('inventory.create'), 403);
         $validated = Validator::make($this->form, (new StoreManualIssueRequest)->rules())->validate();
 
-        $batch = StockBatch::findOrFail($validated['batch_id']);
+        $batch = StockBatch::with('product.unit')->findOrFail($validated['batch_id']);
         abort_unless((int) $batch->product_id === (int) $validated['product_id'], 422);
 
         $customer = ! empty($validated['customer_id']) ? Customer::find($validated['customer_id']) : null;
@@ -71,7 +77,37 @@ class OutwardPage extends Component
             $validated['reason'],
         );
 
-        $this->flash = 'Issue posted.';
+        if ($validated['type'] === StockMovementType::SAMPLE_ISSUE->value && $this->createSample) {
+            $year = now()->format('y');
+            $seq = Sample::query()->where('sample_no', 'like', 'SMP-'.$year.'-%')->count() + 1;
+            $sample = Sample::create([
+                'sample_no' => sprintf('SMP-%s-%04d', $year, $seq),
+                'direction' => 'issued',
+                'source' => 'stock_issue',
+                'product_id' => $batch->product_id,
+                'product_name' => $batch->product?->name ?? 'Sample',
+                'batch_id' => $batch->id,
+                'customer_id' => $customer?->id,
+                'customer_name' => $customer?->name,
+                'salesperson_name' => auth()->user()->name,
+                'qty' => $validated['qty'],
+                'unit' => $batch->product?->unit?->code ?? 'kg',
+                'status' => 'received',
+                'version_label' => 'V1',
+                'created_by' => auth()->id(),
+            ]);
+            SampleVersion::create([
+                'sample_id' => $sample->id,
+                'label' => 'V1',
+                'party' => $customer?->name,
+                'created_by' => auth()->id(),
+            ]);
+            $this->flash = 'Issue posted. '.$sample->sample_no.' is on the sample board.';
+        } else {
+            $this->flash = 'Issue posted.';
+        }
+
+        $this->showForm = false;
         $this->resetForm();
     }
 
@@ -87,36 +123,38 @@ class OutwardPage extends Component
         $sampleQty = (float) $samples->sum('qty');
         $sampleValue = $samples->sum(fn ($m) => (float) $m->qty * (float) ($m->batch?->unit_cost ?? 0));
 
-        $auto = collect();
-        $manual = collect();
+        $movements = StockMovement::query()
+            ->with(['product', 'batch', 'by', 'refEntity'])
+            ->when(in_array($this->tab, ['auto', 'dispatch'], true), fn ($q) => $q->where('type', StockMovementType::DISPATCH))
+            ->when($this->tab === 'sample', fn ($q) => $q->where('type', StockMovementType::SAMPLE_ISSUE))
+            ->when($this->tab === 'internal', fn ($q) => $q->where('type', StockMovementType::INTERNAL_ISSUE))
+            ->when($this->search, function ($q) {
+                $term = '%'.$this->search.'%';
+                $q->where(fn ($inner) => $inner->where('note', 'like', $term)
+                    ->orWhereHas('product', fn ($p) => $p->where('name', 'like', $term)->orWhere('item_code', 'like', $term))
+                    ->orWhereHas('batch', fn ($b) => $b->where('batch_no', 'like', $term)));
+            })
+            ->latest('created_at')
+            ->paginate($this->perPage);
 
-        if ($this->tab === 'auto') {
-            $auto = StockMovement::query()
-                ->with(['product', 'batch', 'by'])
-                ->where('type', StockMovementType::DISPATCH)
-                ->latest('created_at')
-                ->paginate($this->perPage);
-        } else {
-            $manual = StockMovement::query()
-                ->with(['product', 'batch', 'by', 'refEntity'])
-                ->whereIn('type', [StockMovementType::SAMPLE_ISSUE, StockMovementType::INTERNAL_ISSUE])
-                ->latest('created_at')
-                ->paginate($this->perPage);
-        }
+        $internal = StockMovement::query()->where('type', StockMovementType::INTERNAL_ISSUE)->where('created_at', '>=', $monthStart);
+        $dispatched = StockMovement::query()->where('type', StockMovementType::DISPATCH)->where('created_at', '>=', $monthStart);
 
         $batches = ! empty($this->form['product_id'])
             ? $stock->fefoBatches((int) $this->form['product_id'])
             : collect();
 
         return view('livewire.ops.outward-page', [
-            'auto' => $auto,
-            'manual' => $manual,
-            'products' => Product::where('is_active', true)->orderBy('name')->get(),
+            'movements' => $movements,
+            'products' => Product::where('is_active', true)->with('unit')->orderBy('name')->get(),
             'customers' => Customer::orderBy('name')->limit(200)->get(),
             'batches' => $batches,
             'sampleCount' => $samples->count(),
             'sampleQty' => $sampleQty,
             'sampleValue' => $sampleValue,
+            'internalCount' => (clone $internal)->count(),
+            'internalQty' => (float) (clone $internal)->sum('qty'),
+            'dispatchedQty' => (float) (clone $dispatched)->sum('qty'),
         ])->layoutData(['workspace' => $this->workspace, 'title' => 'Outward / Issue']);
     }
 

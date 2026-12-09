@@ -1,14 +1,17 @@
 <section class="buyer-login">
     <div class="buyer-login-card">
         <div class="buyer-login-brand">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M12 2 21 7v10l-9 5-9-5V7l9-5Z" stroke="#2e9e63" stroke-width="1.5" fill="rgba(31,122,76,.14)"/>
-                <path d="m12 7 4.5 2.5v5L12 17l-4.5-2.5v-5L12 7Z" fill="#1f7a4c"/>
-            </svg>
+            <span class="gr-logo">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 20.5 8v8L12 21 3.5 16V8L12 3Z" stroke="#111" stroke-width="1.6"/><path d="m12 8 3.8 2.1v4.2L12 16.4 8.2 14.3v-4.2L12 8Z" fill="#111"/></svg>
+            </span>
             <div>
                 <strong>GARRISOL Buyer</strong>
                 <span>Sign in with your customer code</span>
             </div>
+            <button type="button" class="gr-btn" style="margin-left:auto;height:36px" x-on:click="toggleTheme()">
+                <span x-show="theme === 'dark'">Light</span>
+                <span x-show="theme === 'light'" x-cloak>Dark</span>
+            </button>
         </div>
 
         <form wire:submit.prevent="login" class="buyer-login-form">

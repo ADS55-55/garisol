@@ -5,19 +5,40 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Sign in · GARRISOL</title>
+    <script>
+        (function () {
+            var t = localStorage.getItem('garrisol-theme');
+            if (t !== 'light' && t !== 'dark') t = 'dark';
+            document.documentElement.setAttribute('data-theme', t);
+        })();
+    </script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body>
+<body
+    x-data="{
+        theme: document.documentElement.getAttribute('data-theme') || 'dark',
+        toggleTheme() {
+            this.theme = this.theme === 'dark' ? 'light' : 'dark';
+            localStorage.setItem('garrisol-theme', this.theme);
+            document.documentElement.setAttribute('data-theme', this.theme);
+        }
+    }"
+>
     <main class="gr-login">
         <section class="gr-login-panel">
             <div class="gr-login-card">
-                <a href="/" class="gr-row" style="color:var(--text);text-decoration:none">
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <path d="M12 2 21 7v10l-9 5-9-5V7l9-5Z" stroke="#2e9e63" stroke-width="1.5" fill="rgba(31,122,76,.14)"/>
-                        <path d="m12 7 4.5 2.5v5L12 17l-4.5-2.5v-5L12 7Z" fill="#1f7a4c"/>
-                    </svg>
-                    <span style="font-size:17px;font-weight:700;letter-spacing:.04em">GARRISOL</span>
-                </a>
+                <div class="gr-between">
+                    <a href="/" class="gr-row" style="color:var(--text);text-decoration:none">
+                        <span class="gr-logo">
+                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 20.5 8v8L12 21 3.5 16V8L12 3Z" stroke="#111" stroke-width="1.6"/><path d="m12 8 3.8 2.1v4.2L12 16.4 8.2 14.3v-4.2L12 8Z" fill="#111"/></svg>
+                        </span>
+                        <span class="gr-brand-copy"><b>GARRISOL</b><small>Specialty chemicals</small></span>
+                    </a>
+                    <button type="button" class="gr-btn" style="height:36px" x-on:click="toggleTheme()" title="Toggle theme">
+                        <span x-show="theme === 'dark'">Light</span>
+                        <span x-show="theme === 'light'" x-cloak>Dark</span>
+                    </button>
+                </div>
 
                 <h1 class="gr-login-title">Welcome back.</h1>
                 <p class="gr-muted" style="margin:0 0 32px;font-size:14px">Sign in to the command console to continue.</p>

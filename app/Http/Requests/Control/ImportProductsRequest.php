@@ -14,7 +14,7 @@ class ImportProductsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'csv' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+            'csv' => ['required', 'file', 'extensions:csv,txt,xlsx', 'max:5120'],
         ];
     }
 }

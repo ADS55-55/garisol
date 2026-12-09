@@ -66,6 +66,9 @@
         <button type="button" class="primary" onclick="window.print()">Print challan</button>
     </div>
 
+    @if (!empty($company['logo']))
+        <img src="{{ asset('storage/'.$company['logo']) }}" alt="" style="height:42px;display:block;margin-bottom:8px">
+    @endif
     <div class="eyebrow">{{ $company['legal_name'] ?? $company['name'] ?? 'Garrisol' }}</div>
     <h1>Delivery Challan</h1>
     <div class="mono" style="margin-top:6px;font-size:15px;font-weight:600">{{ $dispatch->dispatch_number }}</div>

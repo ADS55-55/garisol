@@ -2,7 +2,7 @@
     <div class="vf-head">
         <div>
             <h1 class="gr-heading" style="margin:0">Visit Feed</h1>
-            <p class="gr-subheading" style="margin:6px 0 0">Field pulse — every conversation, outcome, and next step.</p>
+            <p class="gr-subheading" style="margin:6px 0 0">Every visit by the team, newest first. Assign follow-ups straight from here.</p>
         </div>
         @can('create', App\Models\Visit::class)
             <button type="button" class="gr-btn primary vf-log-btn" onclick="Livewire.dispatch('open-log-visit')">
@@ -10,6 +10,7 @@
             </button>
         @endcan
     </div>
+    <x-inv-links :uses="['Field portal visits', 'CRM Customers & Leads']" :feeds="['Follow-ups', 'Visit Reports', 'Pipeline']" />
 
     @if ($flash || session('visit_flash'))
         <div class="gr-flash">{{ $flash ?: session('visit_flash') }}</div>

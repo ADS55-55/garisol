@@ -18,7 +18,10 @@ class StoreStorageLocationRequest extends FormRequest
         return [
             'warehouse_id' => ['required', 'exists:warehouses,id'],
             'zone' => ['required', 'string', 'max:80'],
+            'purpose' => ['nullable', 'string', 'max:120'],
+            'capacity_notes' => ['nullable', 'string'],
             'bin_code' => ['required', 'string', 'max:40'],
+            'is_active' => ['sometimes', 'boolean'],
             'hazard_class' => ['required', Rule::enum(HazardClass::class)],
         ];
     }

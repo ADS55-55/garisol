@@ -9,11 +9,12 @@ use Illuminate\View\View;
 
 class ShellController extends Controller
 {
-    public function placeholder(Request $request, string $workspace, string $title): View
+    public function placeholder(Request $request, string $workspace, string $title, ?string $description = null): View
     {
         return view('shell.placeholder', [
-            'workspace' => $workspace,
+            'workspace' => Navigation::workspaceFromRoute($request->route()?->getName()) ?? $workspace,
             'title' => $title,
+            'description' => $description ?? 'This screen will be connected here next.',
         ]);
     }
 

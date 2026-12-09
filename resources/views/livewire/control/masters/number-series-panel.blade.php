@@ -4,7 +4,7 @@
     @endif
 
     <p class="gr-muted" style="font-size:12px;margin-top:0">
-        Prefix and FY label are editable. Next number is system-owned and cannot be changed here.
+        Format, next number, and reset rule. The generator still prints prefix plus the padded next number.
     </p>
 
     <div class="gr-table-wrap">
@@ -16,6 +16,7 @@
                     <th>FY</th>
                     <th>Pad</th>
                     <th>Next #</th>
+                    <th>Reset</th>
                     <th>Preview</th>
                     <th></th>
                 </tr>
@@ -36,10 +37,16 @@
                             <input class="gr-input sm" style="width:70px" type="number" wire:model="forms.{{ $row->id }}.pad_length">
                         </td>
                         <td>
-                            <input class="gr-input sm" style="width:90px" value="{{ $form['next_number'] ?? $row->next_number }}" disabled title="Next number is not editable">
+                            <input class="gr-input sm" style="width:90px" type="number" wire:model="forms.{{ $row->id }}.next_number">
+                        </td>
+                        <td>
+                            <select class="gr-input sm" wire:model="forms.{{ $row->id }}.reset_rule">
+                                <option value="yearly">Yearly (FY)</option>
+                                <option value="never">Never</option>
+                            </select>
                         </td>
                         <td class="gr-mono" style="font-size:11px">
-                            {{ ($form['prefix'] ?? $row->prefix) }}/{{ ($form['fy_label'] ?? $row->fy_label) }}/{{ str_pad((string) ($form['next_number'] ?? $row->next_number), (int) ($form['pad_length'] ?? $row->pad_length), '0', STR_PAD_LEFT) }}
+                            {{ ($form['prefix'] ?? $row->prefix) }}{{ str_pad((string) ($form['next_number'] ?? $row->next_number), (int) ($form['pad_length'] ?? $row->pad_length), '0', STR_PAD_LEFT) }}
                         </td>
                         <td>
                             @can('update', $row)

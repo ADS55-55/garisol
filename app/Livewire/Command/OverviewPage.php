@@ -3,7 +3,6 @@
 namespace App\Livewire\Command;
 
 use App\Enums\UserType;
-use App\Models\ApprovalRequest;
 use App\Services\DashboardService;
 use App\Support\Navigation;
 use Livewire\Attributes\Layout;
@@ -27,21 +26,24 @@ class OverviewPage extends Component
         );
     }
 
+    public string $period = 'mtd';
+
     public function render(DashboardService $dashboard)
     {
         $hour = (int) now()->format('G');
         $greeting = $hour < 12 ? 'morning' : ($hour < 17 ? 'afternoon' : 'evening');
+        $name = explode(' ', auth()->user()->name)[0];
+        $figures = $dashboard->figures($this->period);
+        $ageing = $dashboard->receivablesAgeing();
 
         return view('livewire.command.overview-page', [
             'greeting' => $greeting,
-            'firstName' => explode(' ', auth()->user()->name)[0],
-            'kpis' => $dashboard->kpiCards(),
-            'hero' => $dashboard->heroTrend(),
-            'ageing' => $dashboard->receivablesAgeing(),
-            'inbox' => $dashboard->actionInbox(),
-            'team' => $dashboard->teamLeaderboard(5),
-            'topCustomers' => $dashboard->topCustomers(10),
-            'topProducts' => $dashboard->topProducts(10),
+            'firstName' => $name,
+            'figures' => $figures,
+            'trend' => $dashboard->monthlyTrend(),
+            'ageing' => $ageing,
+            'ageingTotal' => array_sum($ageing['values']),
+            'inbox' => array_slice($dashboard->actionInbox(8), 0, 4),
         ])->layoutData([
             'workspace' => $this->workspace,
             'title' => 'Overview',

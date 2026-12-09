@@ -122,6 +122,14 @@ class DemoSeeder extends Seeder
                 'phone' => '9000000007',
                 'territory' => 'Tamil Nadu',
             ],
+            'hr' => [
+                'email' => 'hr@garrisol.in',
+                'name' => 'HR Officer',
+                'user_type' => UserType::HR,
+                'employee_code' => 'GAR-EMP-0008',
+                'phone' => '9000000008',
+                'territory' => 'Tamil Nadu',
+            ],
         ];
 
         $users = [];

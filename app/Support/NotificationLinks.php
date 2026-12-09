@@ -29,6 +29,10 @@ class NotificationLinks
             return route('portal.customers.show', $data['customer_id']);
         }
 
+        if (! empty($data['visit_id'])) {
+            return route('portal.visits');
+        }
+
         if (! empty($data['lead_id'])) {
             return route('portal.onboarding', $data['lead_id']);
         }

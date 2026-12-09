@@ -49,4 +49,26 @@
             <div>Collected {{ format_inr($target['collected_actual']) }}</div>
         </div>
     @endif
+
+    <article class="gr-card" style="margin-top:14px">
+        <div class="gr-kpi-label" style="margin-bottom:8px">By customer · this month</div>
+        @forelse ($customers as $row)
+            <div class="portal-row">
+                <div style="font-weight:600">{{ $row['name'] }}</div>
+                <div class="gr-quiet">Billed {{ format_inr($row['billed']) }} · Collected {{ format_inr($row['collected']) }}</div>
+            </div>
+        @empty
+            <p class="gr-muted" style="margin:0">No billing or collection this month.</p>
+        @endforelse
+    </article>
+
+    <article class="gr-card" style="margin-top:14px">
+        <div class="gr-kpi-label" style="margin-bottom:8px">Month on month</div>
+        @foreach ($history['labels'] as $i => $label)
+            <div class="gr-between" style="padding:4px 0">
+                <span>{{ $label }}</span>
+                <span class="gr-mono">{{ format_inr($history['booked'][$i] ?? 0) }} booked · {{ format_inr($history['collected'][$i] ?? 0) }} collected</span>
+            </div>
+        @endforeach
+    </article>
 </section>

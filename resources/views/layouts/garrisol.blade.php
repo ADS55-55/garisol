@@ -5,13 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'GARRISOL') · GARRISOL</title>
+    <script>
+        (function () {
+            var t = localStorage.getItem('garrisol-theme');
+            if (t !== 'light' && t !== 'dark') t = 'dark';
+            document.documentElement.setAttribute('data-theme', t);
+        })();
+    </script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
 <body>
 @php
     $user = auth()->user();
-    $workspace = $workspace ?? ($currentWorkspace ?? 'COMMAND');
+    $detectedWorkspace = \App\Support\Navigation::workspaceFromRoute(request()->route()?->getName());
+    $workspace = $detectedWorkspace ?? ($workspace ?? ($currentWorkspace ?? 'COMMAND'));
     $workspaces = \App\Support\Navigation::workspaces($user);
     $navGroups = \App\Support\Navigation::groups($user, $workspace);
     $workspaceMeta = collect($workspaces)->firstWhere('id', $workspace) ?? ($workspaces[0] ?? ['label' => $workspace]);
@@ -19,29 +27,33 @@
 
 <div
     x-data="{
-        theme: localStorage.getItem('garrisol-theme') || 'dark',
+        theme: document.documentElement.getAttribute('data-theme') || 'dark',
         sidebar: false,
         toggleTheme() {
             this.theme = this.theme === 'dark' ? 'light' : 'dark';
             localStorage.setItem('garrisol-theme', this.theme);
+            document.documentElement.setAttribute('data-theme', this.theme);
+            window.dispatchEvent(new Event('garrisol-theme'));
             $nextTick(() => window.refreshIcons && window.refreshIcons());
         }
     }"
-    x-bind:data-theme="theme"
     class="gr-shell"
     x-init="$nextTick(() => window.refreshIcons && window.refreshIcons())"
 >
     <aside class="gr-sidebar" x-bind:class="{ 'open': sidebar }">
         <div class="gr-brand">
             <span class="gr-logo">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 2 21 7v10l-9 5-9-5V7l9-5Z" stroke="currentColor" stroke-width="1.6" fill="rgba(31,122,76,.15)"/><path d="m12 7 4.5 2.5v5L12 17l-4.5-2.5v-5L12 7Z" fill="#1f7a4c"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 20.5 8v8L12 21 3.5 16V8L12 3Z" stroke="#111" stroke-width="1.6"/><path d="m12 8 3.8 2.1v4.2L12 16.4 8.2 14.3v-4.2L12 8Z" fill="#111"/></svg>
             </span>
-            GARRISOL
+            <span class="gr-brand-copy">
+                <b>GARRISOL</b>
+                <small>Specialty chemicals</small>
+            </span>
         </div>
 
         <div class="gr-workspaces">
             @foreach ($workspaces as $ws)
-                <a href="{{ route($ws['home']) }}" class="gr-workspace {{ $workspace === $ws['id'] ? 'active' : '' }}">
+                <a href="{{ route($ws['home'], $ws['home_params'] ?? []) }}" class="gr-workspace {{ $workspace === $ws['id'] ? 'active' : '' }}">
                     <i data-lucide="{{ $ws['icon'] }}"></i>
                     <span>{{ $ws['short'] }}</span>
                 </a>
@@ -55,9 +67,12 @@
                     <div class="gr-nav-label">{{ $group['label'] }}</div>
                 @endif
                 @foreach ($group['items'] as $item)
-                    <a href="{{ route($item['route']) }}" class="gr-nav-item {{ request()->routeIs($item['route']) ? 'active' : '' }}">
+                    <a href="{{ \App\Support\Navigation::itemUrl($item) }}" class="gr-nav-item {{ \App\Support\Navigation::itemIsActive($item) ? 'active' : '' }}">
                         <i data-lucide="{{ $item['icon'] }}"></i>
                         <span>{{ $item['label'] }}</span>
+                        @if (! empty($item['count']))
+                            <span class="gr-quiet" style="margin-left:auto;font-size:11px">{{ $item['count'] }}</span>
+                        @endif
                     </a>
                 @endforeach
             @endforeach
@@ -68,6 +83,9 @@
             <div style="min-width:0;flex:1">
                 <div style="font-size:13px;font-weight:600">{{ $user->name }}</div>
                 <div class="gr-quiet" style="font-size:11px">{{ $user->user_type?->value ?? 'USER' }}</div>
+                @if ($user->user_type !== \App\Enums\UserType::AGENT)
+                    <a href="{{ route('me.home') }}" class="gr-quiet" style="font-size:11px">My HR</a>
+                @endif
             </div>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
@@ -81,12 +99,24 @@
             <button type="button" class="gr-icon-btn gr-mobile-toggle" x-on:click="sidebar = !sidebar" aria-label="Toggle sidebar">
                 <i data-lucide="menu"></i>
             </button>
-            <div class="gr-breadcrumb">
-                <span>{{ $workspaceMeta['label'] ?? $workspace }}</span>
-                <span class="gr-quiet">›</span>
-                <strong style="color:var(--text)">{{ $title ?? trim($__env->yieldContent('breadcrumb', $__env->yieldContent('title'))) }}</strong>
-            </div>
+            @if (!empty($headline))
+                <div class="gr-top-hello">
+                    <strong>{{ $headline }}</strong>
+                    @if (!empty($subline))
+                        <small>{{ $subline }}</small>
+                    @endif
+                </div>
+            @else
+                <div class="gr-breadcrumb">
+                    <span>{{ $workspaceMeta['label'] ?? $workspace }}</span>
+                    <span class="gr-quiet">›</span>
+                    <strong style="color:var(--text)">{{ $title ?? trim($__env->yieldContent('breadcrumb', $__env->yieldContent('title'))) }}</strong>
+                </div>
+            @endif
             <div class="gr-spacer"></div>
+            @if (!empty($topAction))
+                <a href="{{ $topAction['url'] }}" class="gr-btn">{{ $topAction['label'] }}</a>
+            @endif
             <button type="button" class="gr-search" title="Search">
                 <i data-lucide="search"></i>
                 <span style="flex:1;text-align:left">Search anything…</span>

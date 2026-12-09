@@ -40,12 +40,39 @@
                 <div style="font-size:13px;margin-top:6px">{{ \Illuminate\Support\Str::limit($visit->customer_response, 120) }}</div>
                 <div class="gr-row" style="margin-top:8px">
                     <span class="gr-pill">{{ $visit->outcome?->value }}</span>
-                    <span class="gr-pill info">{{ $visit->visit_type?->value }}</span>
+                    @if ($visit->report)
+                        <span class="gr-pill {{ in_array($visit->report->status, ['overdue', 'dead']) ? 'danger' : '' }}">{{ $visit->report->statusLabel() }} · {{ $visit->report->countdownLabel() }}</span>
+                    @endif
                 </div>
+                @if ($visit->report && in_array($visit->report->status, ['open', 'overdue']))
+                    <button type="button" class="gr-btn" style="height:28px;margin-top:8px" wire:click="openReport({{ $visit->report->id }})">File report</button>
+                @endif
+                @foreach ($visit->report?->documents ?? [] as $document)
+                    <a class="gr-quiet" href="{{ route('files.documents', $document) }}">{{ $document->original_name ?: $document->label }}</a>
+                @endforeach
             </div>
         @empty
             <div class="gr-card gr-muted">No visits yet.</div>
         @endforelse
     </div>
     <x-data-table-pagination :paginator="$feed" />
+
+    @if ($reportId)
+        <div class="gr-drawer-backdrop" style="pointer-events:none"></div>
+        <aside class="gr-drawer" style="height:100dvh;overflow:hidden">
+            <div class="gr-drawer-head">
+                <strong>Visit report</strong>
+                <button type="button" class="gr-icon-btn" wire:click="$set('reportId', null)" aria-label="Close"><i data-lucide="x"></i></button>
+            </div>
+            <div class="gr-drawer-body">
+                <label class="gr-label">What happened</label>
+                <textarea class="gr-input" rows="4" wire:model="summary"></textarea>
+                <label class="gr-label">Late reason</label>
+                <input class="gr-input" wire:model="lateReason" placeholder="Required only after the deadline">
+                <label class="gr-label">Images or documents</label>
+                <input type="file" class="gr-input" wire:model="files" multiple>
+            </div>
+            <div class="inv-drawer-foot"><button type="button" class="gr-btn primary" style="margin-left:auto" wire:click="submitReport">Submit</button></div>
+        </aside>
+    @endif
 </section>

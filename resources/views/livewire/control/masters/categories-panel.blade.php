@@ -47,7 +47,7 @@
                                     <button type="button" class="gr-btn" wire:click="openEdit({{ $category->id }})">Edit</button>
                                 @endcan
                                 @can('delete', $category)
-                                    <button type="button" class="gr-btn danger" wire:click="delete({{ $category->id }})" wire:confirm="Delete this category?">Delete</button>
+                                    <button type="button" class="gr-btn danger" wire:click="delete({{ $category->id }})" wire:confirm="Deactivate this category?">Deactivate</button>
                                 @endcan
                             </div>
                         </td>
@@ -86,6 +86,19 @@
                                 <option value="{{ $parent->id }}">{{ $parent->name }}</option>
                             @endforeach
                         </select>
+                    </div>
+                    <div>
+                        <label class="gr-label">Default unit</label>
+                        <select class="gr-input" wire:model="form.default_uom_id">
+                            <option value="">—</option>
+                            @foreach ($units as $unit)
+                                <option value="{{ $unit->id }}">{{ $unit->code }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="gr-label">Sort order</label>
+                        <input class="gr-input" type="number" wire:model="form.sort_order">
                     </div>
                     <label class="gr-row"><input type="checkbox" class="gr-check" wire:model="form.is_active"> Active</label>
                 </div>

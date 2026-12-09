@@ -3,9 +3,16 @@
         <div>
             <div class="gr-mono gr-quiet">{{ $customer->customer_code }}</div>
             <h1 class="gr-heading" style="font-size:22px;margin:4px 0">{{ $customer->name }}</h1>
-            <p class="gr-subheading" style="margin:0">{{ $customer->city }} · {{ $customer->gstin ?: 'No GSTIN' }}</p>
+            <p class="gr-subheading" style="margin:0">{{ $customer->city }} @if ($customer->grade)<span class="gr-pill">Grade {{ $customer->grade->code }}</span>@endif</p>
         </div>
         <a href="{{ route('portal.customers') }}" class="gr-btn">Back</a>
+    </div>
+
+    <div class="inv-kpis" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+        <div class="gr-card inv-kpi"><div class="gr-kpi-label">Outstanding</div><div class="gr-kpi-value">{{ format_inr($outstanding) }}</div></div>
+        <div class="gr-card inv-kpi"><div class="gr-kpi-label">Overdue</div><div class="gr-kpi-value">{{ format_inr($overdue) }}</div></div>
+        <div class="gr-card inv-kpi"><div class="gr-kpi-label">Last visit</div><div class="gr-kpi-value" style="font-size:18px">{{ $lastVisit?->visit_date?->timezone('Asia/Kolkata')->format('d M') ?: '—' }}</div></div>
+        <div class="gr-card inv-kpi"><div class="gr-kpi-label">Last order</div><div class="gr-kpi-value" style="font-size:18px">{{ $lastOrder?->order_date?->format('d M') ?: '—' }}</div></div>
     </div>
 
     <div class="portal-exist-actions">

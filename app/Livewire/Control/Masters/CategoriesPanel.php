@@ -5,6 +5,7 @@ namespace App\Livewire\Control\Masters;
 use App\Http\Requests\Control\StoreCategoryRequest;
 use App\Livewire\Concerns\WithDataTable;
 use App\Models\Category;
+use App\Models\UnitOfMeasure;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Component;
@@ -46,7 +47,7 @@ class CategoriesPanel extends Component
         $category = Category::findOrFail($id);
         $this->authorize('update', $category);
         $this->editingId = $category->id;
-        $this->form = $category->only(['name', 'code_prefix', 'parent_id', 'is_active']);
+        $this->form = $category->only(['name', 'code_prefix', 'parent_id', 'default_uom_id', 'sort_order', 'is_active']);
         $this->showModal = true;
     }
 
@@ -57,6 +58,10 @@ class CategoriesPanel extends Component
         if (($payload['parent_id'] ?? '') === '') {
             $payload['parent_id'] = null;
         }
+        if (($payload['default_uom_id'] ?? '') === '') {
+            $payload['default_uom_id'] = null;
+        }
+        $payload['sort_order'] = (int) ($payload['sort_order'] ?? 0);
 
         $request = new StoreCategoryRequest;
         $validated = Validator::make($payload, $request->rules())->validate();
@@ -78,23 +83,19 @@ class CategoriesPanel extends Component
 
     public function delete(int $id): void
     {
-        $category = Category::withCount('products')->findOrFail($id);
+        $category = Category::findOrFail($id);
         $this->authorize('delete', $category);
+        $category->is_active = false;
+        $category->save();
+        $this->flash = 'Category deactivated.';
+    }
 
-        if ($category->products_count > 0) {
-            $this->flash = 'Cannot delete: category still has products.';
-
-            return;
-        }
-
-        if ($category->children()->exists()) {
-            $this->flash = 'Cannot delete: move or delete child categories first.';
-
-            return;
-        }
-
-        $category->delete();
-        $this->flash = 'Category deleted.';
+    public function move(int $id, string $direction): void
+    {
+        $category = Category::findOrFail($id);
+        $this->authorize('update', $category);
+        $category->sort_order = max(0, (int) $category->sort_order + ($direction === 'up' ? -1 : 1));
+        $category->save();
     }
 
     public function render()
@@ -106,12 +107,14 @@ class CategoriesPanel extends Component
                 $term = '%'.$this->search.'%';
                 $q->where(fn ($inner) => $inner->where('name', 'like', $term)->orWhere('code_prefix', 'like', $term));
             })
+            ->orderBy('sort_order')
             ->orderBy($this->sortField === 'products_count' ? 'products_count' : (in_array($this->sortField, ['name', 'code_prefix'], true) ? $this->sortField : 'name'), $this->sortDirection)
             ->paginate($this->perPage);
 
         return view('livewire.control.masters.categories-panel', [
             'categories' => $categories,
-            'parents' => Category::whereNull('parent_id')->orderBy('name')->get(),
+            'parents' => Category::whereNull('parent_id')->orderBy('sort_order')->orderBy('name')->get(),
+            'units' => UnitOfMeasure::where('is_active', true)->orderBy('code')->get(),
         ]);
     }
 
@@ -121,6 +124,8 @@ class CategoriesPanel extends Component
             'name' => '',
             'code_prefix' => '',
             'parent_id' => null,
+            'default_uom_id' => null,
+            'sort_order' => 0,
             'is_active' => true,
         ];
     }

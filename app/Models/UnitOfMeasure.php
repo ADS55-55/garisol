@@ -13,4 +13,9 @@ class UnitOfMeasure extends BusinessModel
             'is_active' => 'boolean',
         ];
     }
+
+    public function baseUnit()
+    {
+        return $this->belongsTo(self::class, 'base_unit_id');
+    }
 }

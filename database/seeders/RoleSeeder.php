@@ -16,6 +16,7 @@ class RoleSeeder extends Seeder
         $modules = [
             'masters', 'users', 'customers', 'approvals', 'visits', 'orders',
             'dispatch', 'invoices', 'inventory', 'accounts', 'targets', 'settings', 'audit',
+            'hr', 'reports',
         ];
 
         $actions = ['view', 'create', 'edit', 'delete', 'approve'];
@@ -26,6 +27,8 @@ class RoleSeeder extends Seeder
                 $permissions[] = "{$module}.{$action}";
             }
         }
+
+        $permissions[] = 'hr.salary.view';
 
         foreach ($permissions as $permission) {
             Permission::findOrCreate($permission);
@@ -72,13 +75,34 @@ class RoleSeeder extends Seeder
                 'dispatch.view',
                 'invoices.view', 'invoices.create', 'invoices.edit', 'invoices.approve',
                 'accounts.view', 'accounts.create', 'accounts.edit', 'accounts.approve',
+                'reports.view',
                 'approvals.view', 'approvals.create',
+            ],
+            'HR' => [
+                'hr.view', 'hr.create', 'hr.edit', 'hr.approve',
+                'hr.salary.view',
+                'reports.view',
             ],
         ];
 
         foreach ($rolePermissions as $roleName => $perms) {
             $role = Role::findOrCreate($roleName);
             $role->syncPermissions($perms);
+        }
+
+        $presets = [
+            'MANAGEMENT' => ['customers.view', 'approvals.view', 'approvals.approve', 'orders.view', 'invoices.view', 'accounts.view', 'reports.view', 'audit.view', 'targets.view'],
+            'INVOICING' => ['invoices.view', 'invoices.create', 'invoices.edit', 'orders.view', 'dispatch.view', 'customers.view'],
+            'DISPATCH' => ['dispatch.view', 'dispatch.create', 'dispatch.edit', 'orders.view', 'inventory.view'],
+            'DELIVERY' => ['dispatch.view', 'orders.view'],
+            'EMPLOYEE' => [],
+        ];
+
+        foreach ($presets as $name => $perms) {
+            $role = Role::findOrCreate($name);
+            if ($name === 'EMPLOYEE' || $role->permissions()->count() === 0) {
+                $role->syncPermissions($perms);
+            }
         }
     }
 }

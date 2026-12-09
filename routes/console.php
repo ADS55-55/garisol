@@ -17,3 +17,6 @@ Artisan::command('inspire', function () {
 */
 Schedule::command('garrisol:sweep-expired')->dailyAt('01:15');
 Schedule::command('garrisol:mark-overdue-invoices')->dailyAt('01:30');
+Schedule::command('garrisol:recalculate-grades')->monthlyOn(1, '02:00');
+Schedule::call(fn () => app(\App\Services\Reports\ReportDelivery::class)->dispatchDue())->everyMinute();
+Schedule::call(fn () => app(\App\Services\VisitReportService::class)->sweep())->everyFifteenMinutes();

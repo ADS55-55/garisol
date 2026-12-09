@@ -13,6 +13,8 @@ enum ApprovalType: string
     case DEBIT_NOTE = 'DEBIT_NOTE';
     case STOCK_WRITEOFF = 'STOCK_WRITEOFF';
     case STOCK_ADJUSTMENT = 'STOCK_ADJUSTMENT';
+    case LEAVE = 'LEAVE';
+    case EXIT_ACK = 'EXIT_ACK';
 
     public function label(): string
     {
@@ -26,6 +28,8 @@ enum ApprovalType: string
             self::DEBIT_NOTE => 'Debit note',
             self::STOCK_WRITEOFF => 'Stock write-off',
             self::STOCK_ADJUSTMENT => 'Stock adjustment',
+            self::LEAVE => 'Leave',
+            self::EXIT_ACK => 'Exit acknowledgement',
         };
     }
 }

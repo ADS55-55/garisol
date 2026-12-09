@@ -7,6 +7,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -28,6 +29,12 @@ class User extends Authenticatable
         'agency_name',
         'commission_pct',
         'territory',
+        'joining_date',
+        'agreement_valid_till',
+        'department_id',
+        'designation_id',
+        'branch_id',
+        'hr_profile_id',
         'is_active',
     ];
 
@@ -41,11 +48,19 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'last_activity_at' => 'datetime',
+            'joining_date' => 'date',
+            'agreement_valid_till' => 'date',
             'password' => 'hashed',
             'user_type' => UserType::class,
             'commission_pct' => 'decimal:2',
             'is_active' => 'boolean',
         ];
+    }
+
+    public function employee(): HasOne
+    {
+        return $this->hasOne(Employee::class);
     }
 
     public function reportingManager(): BelongsTo
@@ -56,6 +71,21 @@ class User extends Authenticatable
     public function reportees(): HasMany
     {
         return $this->hasMany(self::class, 'reporting_manager_id');
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(OrgUnit::class, 'department_id');
+    }
+
+    public function designation(): BelongsTo
+    {
+        return $this->belongsTo(OrgUnit::class, 'designation_id');
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(OrgUnit::class, 'branch_id');
     }
 
     public function ownedCustomers(): HasMany

@@ -27,7 +27,7 @@
                 <tbody>
                     @forelse ($orders as $order)
                         <tr>
-                            <td class="gr-mono" style="color:var(--green-light)">{{ $order->so_number }}</td>
+                            <td class="gr-mono" style="color:var(--green-light)"><a href="{{ route('buyer.orders.show', $order) }}" wire:navigate>{{ $order->so_number }}</a></td>
                             <td>{{ $order->order_date?->format('d M Y') }}</td>
                             <td><span class="gr-pill {{ $order->status === \App\Enums\SalesOrderStatus::PENDING_APPROVAL ? 'warn' : ($order->status === \App\Enums\SalesOrderStatus::CANCELLED ? 'danger' : '') }}">{{ $order->status?->value }}</span></td>
                             <td class="gr-mono">{{ format_inr($order->total_taxable) }}</td>

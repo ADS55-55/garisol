@@ -11,7 +11,9 @@ use App\Models\User;
 use App\Notifications\ApprovalResolvedNotification;
 use App\Services\ApprovalResolvers\ApprovalResolver;
 use App\Services\ApprovalResolvers\CreditDebitNoteResolver;
+use App\Services\ApprovalResolvers\ExitAckResolver;
 use App\Services\ApprovalResolvers\CreditPeriodResolver;
+use App\Services\ApprovalResolvers\LeaveResolver;
 use App\Services\ApprovalResolvers\NewCustomerResolver;
 use App\Services\ApprovalResolvers\NullApprovalResolver;
 use App\Services\ApprovalResolvers\OrderApprovalResolver;
@@ -194,6 +196,8 @@ class ApprovalService
             ApprovalType::STOCK_ADJUSTMENT => app(StockAdjustmentResolver::class),
             ApprovalType::PRICE_VARIANCE, ApprovalType::CREDIT_BREACH => app(OrderApprovalResolver::class),
             ApprovalType::CREDIT_NOTE, ApprovalType::DEBIT_NOTE => app(CreditDebitNoteResolver::class),
+            ApprovalType::LEAVE => app(LeaveResolver::class),
+            ApprovalType::EXIT_ACK => app(ExitAckResolver::class),
             default => app(NullApprovalResolver::class),
         };
     }
@@ -204,7 +208,7 @@ class ApprovalService
         $this->resolverFor($request->type)->resolve($request);
 
         $requester = $request->requestedBy;
-        if ($requester) {
+        if ($requester && $request->type !== ApprovalType::LEAVE && app(\App\Services\Settings::class)->approval()['notify_requester']) {
             $requester->notify(new ApprovalResolvedNotification($request));
         }
 

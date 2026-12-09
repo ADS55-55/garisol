@@ -2,8 +2,11 @@
 
 namespace App\Livewire\Portal;
 
+use App\Enums\InvoiceStatus;
+use App\Enums\PaymentMode;
 use App\Models\Customer;
-use App\Models\SalesOrder;
+use App\Models\Invoice;
+use App\Models\PaymentCommitment;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -17,49 +20,72 @@ class PortalCollectPaymentPage extends Component
 
     public Customer $customer;
 
-    public string $orderSearch = '';
+    public string $amount = '';
 
-    public ?int $selectedOrderId = null;
+    public string $expectedOn = '';
+
+    public string $mode = 'CASH';
+
+    public string $followUpOn = '';
+
+    public string $note = '';
+
+    public string $flash = '';
 
     public function mount(Customer $customer): void
     {
         abort_unless(\App\Support\Navigation::isPortalUser(auth()->user()), 403);
         $this->authorize('view', $customer);
         $this->customer = $customer;
+        $this->expectedOn = now()->addDays(7)->toDateString();
+        $this->followUpOn = now()->addDays(3)->toDateString();
     }
 
-    public function selectOrder(int $orderId): void
+    public function save(): void
     {
-        $order = SalesOrder::query()
-            ->where('customer_id', $this->customer->id)
-            ->ownedBy(auth()->user())
-            ->findOrFail($orderId);
-        $this->authorize('view', $order);
-        $this->selectedOrderId = $order->id;
+        $this->authorize('view', $this->customer);
+        $this->validate([
+            'amount' => 'required|numeric|min:0.01',
+            'expectedOn' => 'required|date',
+            'mode' => 'required|in:CASH,UPI,NEFT,CHEQUE,PDC,LC',
+            'followUpOn' => 'required|date',
+            'note' => 'nullable|string|max:500',
+        ]);
+
+        PaymentCommitment::query()->create([
+            'customer_id' => $this->customer->id,
+            'user_id' => auth()->id(),
+            'amount' => $this->amount,
+            'expected_on' => $this->expectedOn,
+            'mode' => $this->mode,
+            'follow_up_on' => $this->followUpOn,
+            'note' => $this->note ?: null,
+        ]);
+        $this->flash = 'Commitment logged. Accounts will notify you when the receipt is confirmed.';
+        $this->reset(['amount', 'note']);
     }
 
     public function render()
     {
         $this->authorize('view', $this->customer);
-
-        $orders = SalesOrder::query()
+        $invoices = Invoice::query()
             ->where('customer_id', $this->customer->id)
-            ->ownedBy(auth()->user())
-            ->whereNotIn('status', ['CANCELLED', 'DRAFT'])
-            ->when($this->orderSearch !== '', function ($q) {
-                $term = '%'.$this->orderSearch.'%';
-                $q->where('so_number', 'like', $term);
-            })
-            ->latest('order_date')
-            ->limit(20)
-            ->get();
+            ->whereNotIn('status', [InvoiceStatus::PAID, InvoiceStatus::CANCELLED])
+            ->latest('invoice_date')
+            ->limit(30)
+            ->get()
+            ->filter(fn (Invoice $invoice) => $invoice->balance > 0.009)
+            ->values();
 
         return view('livewire.portal.collect-payment-page', [
-            'orders' => $orders,
-            'selectedOrder' => $this->selectedOrderId
-                ? $orders->firstWhere('id', $this->selectedOrderId)
-                    ?? SalesOrder::query()->ownedBy(auth()->user())->find($this->selectedOrderId)
-                : null,
+            'invoices' => $invoices,
+            'modes' => PaymentMode::cases(),
+            'commitments' => PaymentCommitment::query()
+                ->where('customer_id', $this->customer->id)
+                ->where('user_id', auth()->id())
+                ->latest()
+                ->limit(8)
+                ->get(),
         ])->layoutData(['title' => 'Collect payment']);
     }
 }

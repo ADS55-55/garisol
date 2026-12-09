@@ -55,6 +55,38 @@
         </div>
     </div>
 
+    <div class="buyer-panel" style="margin-bottom:14px">
+        <div class="buyer-panel-head"><h2>Ageing</h2></div>
+        <div class="buyer-kpi-grid">
+            @foreach ($buckets as $bucket)
+                <div class="buyer-kpi"><span>{{ $bucket['label'] }} days</span><strong>{{ format_inr($bucket['total']) }}</strong></div>
+            @endforeach
+        </div>
+    </div>
+
+    <div class="buyer-panel" style="margin-bottom:14px">
+        <div class="buyer-panel-head"><h2>Payments received</h2></div>
+        <div class="gr-table-wrap">
+            <table class="gr-table">
+                <thead><tr><th>Date</th><th>Receipt</th><th>Mode</th><th>Reference</th><th>Against</th><th>Amount</th></tr></thead>
+                <tbody>
+                    @forelse ($payments as $payment)
+                        <tr>
+                            <td data-label="Date">{{ $payment->receipt_date?->format('d M Y') }}</td>
+                            <td data-label="Receipt" class="gr-mono">{{ $payment->receipt_number }}</td>
+                            <td data-label="Mode">{{ $payment->mode?->value }}</td>
+                            <td data-label="Reference">{{ $payment->reference_no }}</td>
+                            <td data-label="Against">{{ $payment->allocations->map(fn ($row) => $row->invoice?->invoice_number)->filter()->join(', ') ?: 'On account' }}</td>
+                            <td data-label="Amount" class="gr-mono">{{ format_inr($payment->amount) }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" class="gr-muted" style="text-align:center;padding:24px">No cleared receipts yet.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <div class="buyer-panel">
         <div class="buyer-panel-head"><h2>Ledger (latest)</h2></div>
         <div class="gr-table-wrap">

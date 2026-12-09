@@ -28,8 +28,7 @@ class NumberSeriesPanel extends Component
         $this->authorize('update', $series);
 
         $payload = $this->forms[$id] ?? [];
-        // next_number is intentionally excluded — never editable from UI
-        unset($payload['next_number'], $payload['key']);
+        unset($payload['key']);
 
         $validated = Validator::make($payload, (new UpdateNumberSeriesRequest)->rules())->validate();
         $series->update($validated);
@@ -53,6 +52,7 @@ class NumberSeriesPanel extends Component
                     'fy_label' => $row->fy_label,
                     'pad_length' => $row->pad_length,
                     'next_number' => $row->next_number,
+                    'reset_rule' => $row->reset_rule ?: 'yearly',
                     'key' => $row->key,
                 ],
             ];

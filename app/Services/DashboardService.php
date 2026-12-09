@@ -3,12 +3,15 @@
 namespace App\Services;
 
 use App\Enums\ApprovalStatus;
+use App\Enums\CustomerStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\NoteStatus;
 use App\Enums\NoteType;
 use App\Enums\PaymentReceiptStatus;
 use App\Enums\SalesOrderStatus;
 use App\Enums\StockBatchStatus;
+use App\Models\Customer;
+use App\Models\StockBatch;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -55,8 +58,8 @@ class DashboardService
             return [
                 $this->kpi('booked', 'Booked MTD', $booked, $bookedPrev, $bookedSpark, route('ops.orders'), 'money'),
                 $this->kpi('billed', 'Billed MTD', $billed, $billedPrev, $billedSpark, route('ops.invoices'), 'money'),
-                $this->kpi('collected', 'Collected MTD', $collected, $collectedPrev, $collectedSpark, route('ops.accounts.receipts'), 'money', glow: true),
-                $this->kpi('outstanding', 'Outstanding', $outstanding, $outstandingPrev, $this->dailyOutstandingSpark($sparkFrom, $now->toDateString()), route('ops.accounts.receivables'), 'money'),
+                $this->kpi('collected', 'Collected MTD', $collected, $collectedPrev, $collectedSpark, route('accounts.receipts'), 'money', glow: true),
+                $this->kpi('outstanding', 'Outstanding', $outstanding, $outstandingPrev, $this->dailyOutstandingSpark($sparkFrom, $now->toDateString()), route('accounts.receivables'), 'money'),
                 $this->kpi('approvals', 'Pending Approvals', (float) $pending, (float) $pendingPrev, $this->dailyApprovalsSpark($sparkFrom, $now->toDateString()), route('command.approvals'), 'count'),
                 $this->kpi('target', 'Target Achievement', $target, $targetPrev, $this->dailyTargetSpark($sparkFrom, $now->toDateString()), route('command.performance'), 'pct'),
             ];
@@ -168,7 +171,7 @@ class DashboardService
             }
 
             // Approvals past escalation
-            $hours = (int) config('garrisol.approval.escalation_hours', 24);
+            $hours = app(\App\Services\Settings::class)->approval()['escalation_hours'];
             $cutoff = now()->subHours($hours);
             $escalated = DB::table('approval_requests')
                 ->whereNull('deleted_at')
@@ -190,14 +193,14 @@ class DashboardService
                 ]);
             }
 
-            // Expiring stock (90d)
+            $expiryDays = app(\App\Services\Settings::class)->inventory()['near_expiry_days'];
             $expiring = DB::table('stock_batches')
                 ->join('products', 'products.id', '=', 'stock_batches.product_id')
                 ->whereNull('stock_batches.deleted_at')
                 ->where('stock_batches.qty_available', '>', 0)
                 ->where('stock_batches.status', StockBatchStatus::AVAILABLE->value)
                 ->whereNotNull('stock_batches.expiry_date')
-                ->whereBetween('stock_batches.expiry_date', [now()->toDateString(), now()->addDays(90)->toDateString()])
+                ->whereBetween('stock_batches.expiry_date', [now()->toDateString(), now()->addDays($expiryDays)->toDateString()])
                 ->orderBy('stock_batches.expiry_date')
                 ->limit(8)
                 ->get([
@@ -215,7 +218,7 @@ class DashboardService
                     'label' => 'Expiring stock · '.$b->item_code,
                     'detail' => $b->product_name.' · batch '.$b->batch_no.' · '.$b->expiry_date.' · qty '.$b->qty_available,
                     'tone' => 'warn',
-                    'url' => route('ops.inventory.stock'),
+                    'url' => route('inv.stock'),
                     'sort' => Carbon::parse($b->expiry_date)->timestamp,
                 ]);
             }
@@ -248,7 +251,7 @@ class DashboardService
                     'label' => 'Below reorder · '.$p->item_code,
                     'detail' => $p->name.' · avail '.$p->available.' / reorder '.$p->reorder_level,
                     'tone' => 'warn',
-                    'url' => route('ops.inventory.stock', ['belowReorder' => 1]),
+                    'url' => route('inv.stock', ['belowReorder' => 1]),
                     'sort' => now()->timestamp,
                 ]);
             }
@@ -279,11 +282,12 @@ class DashboardService
      *
      * @return list<array{customer_id:int,customer_code:?string,name:string,billed:float}>
      */
-    public function topCustomers(int $limit = 10): array
+    public function topCustomers(int $limit = 10, ?string $from = null, ?string $to = null): array
     {
-        return Cache::remember($this->key('top_customers_'.$limit), self::TTL, function () use ($limit) {
-            $start = now()->startOfMonth()->toDateString();
-            $end = now()->endOfMonth()->toDateString();
+        $start = $from ?: now()->startOfMonth()->toDateString();
+        $end = $to ?: now()->endOfMonth()->toDateString();
+
+        return Cache::remember($this->key('top_customers_'.$limit.'_'.$start.'_'.$end), self::TTL, function () use ($limit, $start, $end) {
 
             return DB::table('invoices')
                 ->join('customers', 'customers.id', '=', 'invoices.customer_id')
@@ -344,6 +348,254 @@ class DashboardService
                 ])
                 ->all();
         });
+    }
+
+    /**
+     * Headline figures for a dashboard period. Booked, billed and collected
+     * use the same sums as the overview cards. Stock and outstanding are
+     * point-in-time, matching Inventory and Accounts.
+     *
+     * @return array<string, mixed>
+     */
+    public function figures(string $period = 'mtd'): array
+    {
+        [$from, $to, $label] = $this->periodRange($period);
+
+        return Cache::remember($this->key('figures_'.$period.'_'.$from.'_'.$to), self::TTL, function () use ($from, $to, $label) {
+            $ageing = $this->receivablesAgeing();
+            $overdue = (float) ($ageing['values'][3] ?? 0);
+            $stock = $this->stockGlance();
+            $hours = app(Settings::class)->approval()['escalation_hours'];
+            $reportHours = app(Settings::class)->get('visit_report_hours', 48);
+            $reportHours = is_numeric($reportHours) ? (int) $reportHours : 48;
+
+            $lateReports = DB::table('visits')
+                ->whereNull('deleted_at')
+                ->whereBetween('visit_date', [$from.' 00:00:00', $to.' 23:59:59'])
+                ->get(['visit_date', 'updated_at'])
+                ->filter(function ($visit) use ($reportHours) {
+                    if (! $visit->visit_date || ! $visit->updated_at) {
+                        return false;
+                    }
+
+                    return Carbon::parse($visit->updated_at)->gt(Carbon::parse($visit->visit_date)->addHours($reportHours));
+                })
+                ->count();
+
+            return [
+                'label' => $label,
+                'from' => $from,
+                'to' => $to,
+                'booked' => $this->sumBooked($from, $to),
+                'billed' => $this->sumBilled($from, $to),
+                'collected' => $this->sumCollected($from, $to),
+                'outstanding' => $this->outstandingTotal(),
+                'overdue60' => $overdue,
+                'pending' => $this->pendingApprovalsCount(),
+                'escalated' => (int) DB::table('approval_requests')
+                    ->whereNull('deleted_at')
+                    ->whereIn('status', [ApprovalStatus::PENDING_L1->value, ApprovalStatus::PENDING_L2->value])
+                    ->where('created_at', '<=', now()->subHours($hours))
+                    ->count(),
+                'stock_value' => $stock['value'],
+                'low_stock' => $stock['low'],
+                'near_expiry' => $stock['near'],
+                'new_customers' => Customer::query()
+                    ->whereBetween('created_at', [$from.' 00:00:00', $to.' 23:59:59'])
+                    ->count(),
+                'target' => $this->targetAchievement((int) now()->month, (int) now()->year),
+                'reports_late' => $lateReports,
+            ];
+        });
+    }
+
+    /**
+     * Booked, billed and collected for the last six calendar months.
+     *
+     * @return array{labels:list<string>,booked:list<float>,billed:list<float>,collected:list<float>}
+     */
+    public function monthlyTrend(int $months = 6): array
+    {
+        return Cache::remember($this->key('monthly_trend_'.$months), self::TTL, function () use ($months) {
+            $labels = [];
+            $booked = [];
+            $billed = [];
+            $collected = [];
+            $cursor = now()->startOfMonth()->subMonths($months - 1);
+
+            for ($i = 0; $i < $months; $i++) {
+                $from = $cursor->copy()->startOfMonth()->toDateString();
+                $to = $cursor->isSameMonth(now())
+                    ? now()->toDateString()
+                    : $cursor->copy()->endOfMonth()->toDateString();
+                $labels[] = $cursor->format('M');
+                $booked[] = $this->sumBooked($from, $to);
+                $billed[] = $this->sumBilled($from, $to);
+                $collected[] = $this->sumCollected($from, $to);
+                $cursor->addMonth();
+            }
+
+            return compact('labels', 'booked', 'billed', 'collected');
+        });
+    }
+
+    /**
+     * Saleable stock value, using available quantity × unit cost — the same
+     * basis as the Inventory current-stock page.
+     *
+     * @return array<string, mixed>
+     */
+    public function stockGlance(): array
+    {
+        return Cache::remember($this->key('stock_glance'), self::TTL, function () {
+            $nearDays = app(Settings::class)->inventory()['near_expiry_days'];
+            $batches = StockBatch::query()->with(['product.category', 'product.chemicalGroup'])->get();
+            $saleable = $batches->filter(fn (StockBatch $b) => $b->status === StockBatchStatus::AVAILABLE);
+            $valueOf = fn (StockBatch $b) => (float) $b->qty_available * (float) $b->unit_cost;
+
+            $byCategory = $saleable
+                ->groupBy(fn (StockBatch $b) => $b->product?->category?->name ?? 'Uncategorised')
+                ->map(fn ($rows, $name) => ['name' => $name, 'value' => round($rows->sum($valueOf), 2)])
+                ->sortByDesc('value')
+                ->values()
+                ->take(6)
+                ->all();
+
+            $byGroup = $saleable
+                ->groupBy(fn (StockBatch $b) => $b->product?->chemicalGroup?->name ?? 'Ungrouped')
+                ->map(fn ($rows, $name) => ['name' => $name, 'value' => round($rows->sum($valueOf), 2)])
+                ->sortByDesc('value')
+                ->values()
+                ->take(6)
+                ->all();
+
+            $byProduct = $saleable->groupBy('product_id')->map(function ($rows) use ($valueOf) {
+                $product = $rows->first()->product;
+
+                return [
+                    'name' => $product?->name ?? 'Product',
+                    'qty' => round((float) $rows->sum('qty_available'), 3),
+                    'reorder' => (float) ($product?->reorder_level ?? 0),
+                    'value' => round($rows->sum($valueOf), 2),
+                ];
+            });
+
+            $low = $byProduct->filter(fn ($row) => $row['reorder'] > 0 && $row['qty'] < $row['reorder'])->count();
+            $today = now()->startOfDay();
+            $near = $saleable->filter(function (StockBatch $b) use ($today, $nearDays) {
+                if (! $b->expiry_date || (float) $b->qty_available <= 0) {
+                    return false;
+                }
+                $days = (int) $today->diffInDays($b->expiry_date->copy()->startOfDay(), false);
+
+                return $days >= 0 && $days <= $nearDays;
+            })->count();
+            $expired = $saleable->filter(fn (StockBatch $b) => $b->expiry_date && $b->expiry_date->lt($today) && (float) $b->qty_available > 0)->count();
+
+            return [
+                'value' => round($saleable->sum($valueOf), 2),
+                'low' => $low,
+                'near' => $near,
+                'expired' => $expired,
+                'quarantine' => $batches->filter(fn (StockBatch $b) => (float) $b->qty_quarantine > 0)->count(),
+                'samples' => $batches->filter(fn (StockBatch $b) => $b->status === StockBatchStatus::HOLD && ((float) $b->qty_available + (float) $b->qty_quarantine) > 0)->count(),
+                'by_category' => $byCategory,
+                'by_group' => $byGroup,
+                'movers' => $byProduct->sortByDesc('qty')->take(5)->values()->all(),
+            ];
+        });
+    }
+
+    /**
+     * Grade, status, and dormant customers. Top billing uses the same
+     * invoice sum as the overview's top-customer list.
+     *
+     * @return array<string, mixed>
+     */
+    public function customerGlance(string $from, string $to): array
+    {
+        return Cache::remember($this->key('customers_'.$from.'_'.$to), self::TTL, function () use ($from, $to) {
+            $customers = Customer::query()->with('grade')->get();
+            $grades = $customers->groupBy(fn (Customer $c) => $c->grade?->code ?? '—')
+                ->map(fn ($rows, $code) => ['code' => $code, 'count' => $rows->count()])
+                ->sortBy('code')
+                ->values()
+                ->all();
+            $statuses = [
+                'Active' => $customers->where('status', CustomerStatus::ACTIVE)->count(),
+                'On hold' => $customers->where('status', CustomerStatus::ON_HOLD)->count(),
+                'Blacklisted' => $customers->where('status', CustomerStatus::BLACKLISTED)->count(),
+            ];
+
+            $days = app(Settings::class)->customers()['dormant_days'];
+            $cutoff = now()->subDays($days)->toDateString();
+            $latest = DB::table('invoices')
+                ->select('customer_id', DB::raw('MAX(invoice_date) as last_invoice'))
+                ->whereNull('deleted_at')
+                ->where('status', '!=', InvoiceStatus::CANCELLED->value)
+                ->groupBy('customer_id');
+
+            $dormant = Customer::query()
+                ->with('owner')
+                ->leftJoinSub($latest, 'lasts', 'lasts.customer_id', '=', 'customers.id')
+                ->where(function ($q) use ($cutoff) {
+                    $q->whereNull('lasts.last_invoice')->orWhereDate('lasts.last_invoice', '<', $cutoff);
+                })
+                ->orderBy('lasts.last_invoice')
+                ->limit(8)
+                ->get(['customers.*', 'lasts.last_invoice'])
+                ->map(fn (Customer $customer) => [
+                    'id' => $customer->id,
+                    'name' => $customer->name,
+                    'last_invoice' => $customer->last_invoice,
+                    'owner' => $customer->owner?->name,
+                ])
+                ->all();
+
+            $newIds = Customer::query()
+                ->whereBetween('created_at', [$from.' 00:00:00', $to.' 23:59:59'])
+                ->pluck('id');
+            $billedNew = (float) DB::table('invoices')
+                ->whereNull('deleted_at')
+                ->where('status', '!=', InvoiceStatus::CANCELLED->value)
+                ->whereBetween('invoice_date', [$from, $to])
+                ->whereIn('customer_id', $newIds->all() ?: [0])
+                ->sum('grand_total');
+            $billedAll = $this->sumBilled($from, $to);
+
+            return [
+                'total' => $customers->count(),
+                'grades' => $grades,
+                'statuses' => $statuses,
+                'dormant_days' => $days,
+                'dormant' => $dormant,
+                'new_billed' => round($billedNew, 2),
+                'repeat_billed' => round(max(0, $billedAll - $billedNew), 2),
+                'top' => $this->topCustomers(5, $from, $to),
+            ];
+        });
+    }
+
+    /**
+     * @return array{0:string,1:string,2:string}
+     */
+    public function periodRange(string $period): array
+    {
+        $now = now();
+
+        return match ($period) {
+            'today' => [$now->toDateString(), $now->toDateString(), 'Today'],
+            'qtd' => [$now->copy()->firstOfQuarter()->toDateString(), $now->toDateString(), 'Quarter to date'],
+            'fy' => [
+                ($now->month >= 4
+                    ? $now->copy()->month(4)->startOfMonth()
+                    : $now->copy()->subYear()->month(4)->startOfMonth()
+                )->toDateString(),
+                $now->toDateString(),
+                'Financial year',
+            ],
+            default => [$now->copy()->startOfMonth()->toDateString(), $now->toDateString(), 'Month to date'],
+        };
     }
 
     protected function sumBooked(string $from, string $to): float

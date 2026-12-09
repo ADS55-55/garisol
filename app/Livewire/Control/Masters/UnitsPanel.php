@@ -45,7 +45,7 @@ class UnitsPanel extends Component
         $uom = UnitOfMeasure::findOrFail($id);
         $this->authorize('update', $uom);
         $this->editingId = $uom->id;
-        $this->form = array_merge($uom->only(['code', 'name', 'base_factor', 'is_active']), ['id' => $uom->id]);
+        $this->form = array_merge($uom->only(['code', 'name', 'base_unit_id', 'base_factor', 'is_active']), ['id' => $uom->id]);
         $this->showModal = true;
     }
 
@@ -53,6 +53,9 @@ class UnitsPanel extends Component
     {
         $payload = $this->form;
         $payload['is_active'] = (bool) ($payload['is_active'] ?? true);
+        if (($payload['base_unit_id'] ?? '') === '') {
+            $payload['base_unit_id'] = null;
+        }
         $validated = Validator::make($payload, (new StoreUnitOfMeasureRequest)->rules())->validate();
         unset($validated['id']);
 
@@ -75,13 +78,15 @@ class UnitsPanel extends Component
     {
         $uom = UnitOfMeasure::findOrFail($id);
         $this->authorize('delete', $uom);
-        $uom->delete();
-        $this->flash = 'Unit deleted.';
+        $uom->is_active = false;
+        $uom->save();
+        $this->flash = 'Unit deactivated.';
     }
 
     public function render()
     {
         $units = UnitOfMeasure::query()
+            ->with('baseUnit')
             ->when($this->search, function ($q) {
                 $term = '%'.$this->search.'%';
                 $q->where(fn ($inner) => $inner->where('code', 'like', $term)->orWhere('name', 'like', $term));
@@ -89,7 +94,10 @@ class UnitsPanel extends Component
             ->orderBy(in_array($this->sortField, ['code', 'name', 'base_factor'], true) ? $this->sortField : 'code', $this->sortDirection)
             ->paginate($this->perPage);
 
-        return view('livewire.control.masters.units-panel', compact('units'));
+        return view('livewire.control.masters.units-panel', [
+            'units' => $units,
+            'bases' => UnitOfMeasure::query()->where('is_active', true)->orderBy('code')->get(),
+        ]);
     }
 
     private function resetForm(): void
@@ -98,6 +106,7 @@ class UnitsPanel extends Component
             'id' => null,
             'code' => '',
             'name' => '',
+            'base_unit_id' => null,
             'base_factor' => 1,
             'is_active' => true,
         ];

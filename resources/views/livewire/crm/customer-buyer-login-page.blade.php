@@ -80,4 +80,21 @@
             @endif
         </div>
     </div>
+
+    <div class="gr-panel" style="margin-top:16px;padding:16px">
+        <h2 class="gr-heading" style="font-size:16px">Delivery instructions</h2>
+        <textarea class="gr-input" wire:model="deliveryInstructions" rows="3"></textarea>
+        <button type="button" class="gr-btn" style="margin-top:8px" wire:click="saveInstructions">Save instructions</button>
+        <h2 class="gr-heading" style="font-size:16px;margin-top:18px">Documents to verify</h2>
+        @forelse ($uploads as $upload)
+            <div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)">
+                <span>{{ $upload->label }} · {{ $upload->status }}</span>
+                @if ($upload->status === 'pending')
+                    <button type="button" class="gr-btn sm" wire:click="verifyUpload({{ $upload->id }})">Verify</button>
+                @endif
+            </div>
+        @empty
+            <p class="gr-muted">No customer uploads.</p>
+        @endforelse
+    </div>
 </section>

@@ -1,11 +1,10 @@
 <section class="gr-content">
     <div class="gr-between" style="align-items:flex-start;margin-bottom:14px;flex-wrap:wrap;gap:12px">
         <div>
-            <h1 class="gr-heading">Set targets</h1>
+            <h1 class="gr-heading">Set Targets</h1>
             <p class="gr-subheading">
-                In-house sales × month · booked + collected.
-                Run-rate = remaining ÷ working days left (Mon–Sat)
-                · {{ $workingDaysLeft }} wd left this view · {{ $workingDaysInMonth }} wd in month.
+                Monthly booked and collected targets for in-house sales. Achievement is live from orders and cleared receipts.
+                {{ $workingDaysLeft }} working days left · need per day = (target − achieved) ÷ days left.
             </p>
         </div>
         <div class="gr-row" style="gap:8px;flex-wrap:wrap">
@@ -29,10 +28,12 @@
 
     @if ($canEdit)
         <div class="gr-card" style="margin-bottom:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center">
-            <button type="button" class="gr-btn" wire:click="copyLastMonth" wire:confirm="Overwrite this month with last month's targets?">Copy last month</button>
+            <span class="gr-quiet">Copy previous month, then uplift</span>
+            <button type="button" class="gr-btn" wire:click="copyLastMonth" wire:confirm="Overwrite this month with the previous month's targets?">Copy previous month</button>
             <div class="gr-row" style="gap:6px">
                 <input type="number" class="gr-input sm" style="width:90px" step="0.5" wire:model="bulkPercent">
-                <button type="button" class="gr-btn" wire:click="applyPercent" wire:confirm="Apply {{ $bulkPercent }}% to all set targets this month?">Apply %</button>
+                <span class="gr-quiet">%</span>
+                <button type="button" class="gr-btn" wire:click="applyPercent" wire:confirm="Apply {{ $bulkPercent }}% to all set targets this month?">Apply uplift</button>
             </div>
             <button type="button" class="gr-btn primary" wire:click="save" style="margin-left:auto">Save targets</button>
         </div>
@@ -45,16 +46,30 @@
             <thead>
                 <tr>
                     <th>Salesperson</th>
-                    <th>Booked target (₹)</th>
-                    <th>Collected target (₹)</th>
-                    <th>Implied booked /wd</th>
-                    <th>Implied collected /wd</th>
+                    <th>Branch</th>
+                    <th>Booked target</th>
+                    <th>Achieved</th>
+                    <th class="num">Need / day</th>
+                    <th>Collected target</th>
+                    <th>Achieved</th>
+                    <th class="num">Need / day</th>
                 </tr>
             </thead>
             <tbody>
                 @forelse ($rows as $i => $row)
+                    @php
+                        $card = $cards[$row['user_id']] ?? null;
+                        $bookedActual = (float) ($card['booked_actual'] ?? 0);
+                        $collectedActual = (float) ($card['collected_actual'] ?? 0);
+                        $bookedTarget = (float) $row['booked_target'];
+                        $collectedTarget = (float) $row['collected_target'];
+                        $days = max(1, (int) $workingDaysLeft);
+                        $bookedNeed = $bookedTarget > $bookedActual ? ($bookedTarget - $bookedActual) / $days : null;
+                        $collectedNeed = $collectedTarget > $collectedActual ? ($collectedTarget - $collectedActual) / $days : null;
+                    @endphp
                     <tr>
                         <td><strong>{{ $row['name'] }}</strong></td>
+                        <td class="gr-quiet">{{ $people[$row['user_id']]?->branch?->name ?? ($people[$row['user_id']]?->territory ?: '—') }}</td>
                         <td>
                             @if ($canEdit)
                                 <input type="number" class="gr-input sm" min="0" step="100" wire:model="rows.{{ $i }}.booked_target">
@@ -63,21 +78,33 @@
                             @endif
                         </td>
                         <td>
+                            @if ($bookedTarget > 0)
+                                <span class="inv-bar"><i style="width:{{ min(100, $bookedActual / $bookedTarget * 100) }}%;background:var(--green)"></i></span>
+                                {{ round($bookedActual / $bookedTarget * 100) }}%
+                            @else
+                                <span class="gr-quiet">{{ format_inr($bookedActual) }}</span>
+                            @endif
+                        </td>
+                        <td class="num">{{ $bookedNeed === null ? 'Met' : format_inr($bookedNeed) }}</td>
+                        <td>
                             @if ($canEdit)
                                 <input type="number" class="gr-input sm" min="0" step="100" wire:model="rows.{{ $i }}.collected_target">
                             @else
                                 <span class="gr-mono">{{ format_inr($row['collected_target']) }}</span>
                             @endif
                         </td>
-                        <td class="gr-mono gr-quiet">
-                            {{ $workingDaysInMonth > 0 ? format_inr(((float) $row['booked_target']) / $workingDaysInMonth) : '—' }}
+                        <td>
+                            @if ($collectedTarget > 0)
+                                <span class="inv-bar"><i style="width:{{ min(100, $collectedActual / $collectedTarget * 100) }}%;background:var(--info)"></i></span>
+                                {{ round($collectedActual / $collectedTarget * 100) }}%
+                            @else
+                                <span class="gr-quiet">{{ format_inr($collectedActual) }}</span>
+                            @endif
                         </td>
-                        <td class="gr-mono gr-quiet">
-                            {{ $workingDaysInMonth > 0 ? format_inr(((float) $row['collected_target']) / $workingDaysInMonth) : '—' }}
-                        </td>
+                        <td class="num">{{ $collectedNeed === null ? 'Met' : format_inr($collectedNeed) }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="gr-muted">No active in-house sales users.</td></tr>
+                    <tr><td colspan="8" class="gr-muted">No active in-house sales users.</td></tr>
                 @endforelse
             </tbody>
         </table>

@@ -136,8 +136,10 @@ class StockService
             ->where(function ($q) {
                 $q->whereNull('expiry_date')->orWhereDate('expiry_date', '>=', now()->toDateString());
             })
-            ->orderByRaw('expiry_date IS NULL')
-            ->orderBy('expiry_date')
+            ->when(app(\App\Services\Settings::class)->inventory()['picking_rule'] === 'FIFO', fn ($q) => $q->orderBy('id'))
+            ->when(app(\App\Services\Settings::class)->inventory()['picking_rule'] !== 'FIFO', function ($q) {
+                $q->orderByRaw('expiry_date IS NULL')->orderBy('expiry_date');
+            })
             ->with('location.warehouse')
             ->get();
     }

@@ -27,7 +27,9 @@ class ReceiptsPage extends Component
     use WithDataTable;
     use WithPagination;
 
-    public string $workspace = 'OPS';
+    public string $workspace = 'ACCOUNTS';
+
+    public string $mode = '';
 
     #[Url]
     public string $tab = 'receipts';
@@ -52,6 +54,19 @@ class ReceiptsPage extends Component
     {
         abort_unless(auth()->user()->can('accounts.view'), 403);
         $this->resetForm();
+    }
+
+    public function updatedCustomerId($value): void
+    {
+        if ($value) {
+            $this->selectCustomer((int) $value);
+        }
+    }
+
+    public function setMode(string $mode): void
+    {
+        $this->mode = $mode;
+        $this->resetPage();
     }
 
     public function setTab(string $tab): void
@@ -204,35 +219,18 @@ class ReceiptsPage extends Component
 
     public function render()
     {
-        $receipts = collect();
-        $pdcs = collect();
-
-        if ($this->tab === 'pdc') {
-            $pdcs = PaymentReceipt::query()
-                ->with('customer')
-                ->where('status', PaymentReceiptStatus::PENDING_PDC)
-                ->when($this->search, function ($q) {
-                    $term = '%'.$this->search.'%';
-                    $q->where(fn ($inner) => $inner
-                        ->where('receipt_number', 'like', $term)
-                        ->orWhere('reference_no', 'like', $term)
-                        ->orWhereHas('customer', fn ($c) => $c->where('name', 'like', $term)));
-                })
-                ->orderBy('cheque_date')
-                ->paginate($this->perPage);
-        } else {
-            $receipts = PaymentReceipt::query()
-                ->with(['customer', 'recordedBy', 'allocations'])
-                ->when($this->search, function ($q) {
-                    $term = '%'.$this->search.'%';
-                    $q->where(fn ($inner) => $inner
-                        ->where('receipt_number', 'like', $term)
-                        ->orWhere('reference_no', 'like', $term)
-                        ->orWhereHas('customer', fn ($c) => $c->where('name', 'like', $term)));
-                })
-                ->latest('receipt_date')
-                ->paginate($this->perPage);
-        }
+        $receipts = PaymentReceipt::query()
+            ->with(['customer.owner', 'recordedBy', 'allocations'])
+            ->when($this->mode !== '', fn ($q) => $q->where('mode', $this->mode))
+            ->when($this->search, function ($q) {
+                $term = '%'.$this->search.'%';
+                $q->where(fn ($inner) => $inner
+                    ->where('receipt_number', 'like', $term)
+                    ->orWhere('reference_no', 'like', $term)
+                    ->orWhereHas('customer', fn ($c) => $c->where('name', 'like', $term)));
+            })
+            ->latest('receipt_date')
+            ->paginate($this->perPage);
 
         $customers = collect();
         $openInvoices = collect();
@@ -260,9 +258,26 @@ class ReceiptsPage extends Component
         $allocTotal = round(collect($this->allocationAmounts)->sum(fn ($v, $id) => ($this->selectedInvoices[$id] ?? false) ? (float) $v : 0), 2);
         $onAccount = max(0, round((float) ($this->form['amount'] ?? 0) - $allocTotal, 2));
 
+        $month = PaymentReceipt::query()
+            ->where('status', PaymentReceiptStatus::CLEARED)
+            ->whereDate('receipt_date', '>=', now()->startOfMonth())
+            ->get();
+        $held = PaymentReceipt::query()->where('status', PaymentReceiptStatus::PENDING_PDC)->get();
+        $topMode = $month->groupBy(fn ($r) => $r->mode?->value)->map(fn ($g) => (float) $g->sum('amount'))->sortDesc();
+
         return view('livewire.ops.receipts-page', [
             'receipts' => $receipts,
-            'pdcs' => $pdcs,
+            'kpis' => [
+                'collected' => (float) $month->sum('amount'),
+                'count' => $month->count(),
+                'on_account' => (float) PaymentReceipt::query()->with('allocations')->where('status', PaymentReceiptStatus::CLEARED)->get()
+                    ->sum(fn ($r) => max(0, (float) $r->amount - (float) $r->allocations->sum('amount'))),
+                'pdc' => (float) $held->sum('amount'),
+                'pdc_count' => $held->count(),
+                'top_mode' => $topMode->keys()->first() ?: '—',
+            ],
+            'customerOptions' => Customer::query()->orderBy('name')->limit(200)->get(),
+            'pdcs' => collect(),
             'customers' => $customers,
             'openInvoices' => $openInvoices,
             'selectedCustomer' => $selectedCustomer,

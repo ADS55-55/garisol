@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Ops;
 
 use App\Models\Dispatch;
+use App\Services\InvoiceService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\View\View;
 
@@ -10,7 +11,7 @@ class DeliveryChallanController
 {
     use AuthorizesRequests;
 
-    public function __invoke(Dispatch $dispatch): View
+    public function __invoke(Dispatch $dispatch, InvoiceService $invoices): View
     {
         $this->authorize('view', $dispatch);
 
@@ -26,7 +27,7 @@ class DeliveryChallanController
             'dispatch' => $dispatch,
             'order' => $dispatch->salesOrder,
             'customer' => $dispatch->salesOrder?->customer,
-            'company' => config('garrisol.company'),
+            'company' => $invoices->companyProfile(),
         ]);
     }
 }

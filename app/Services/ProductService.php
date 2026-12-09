@@ -29,7 +29,7 @@ class ProductService
             $next = ((int) $matches[1]) + 1;
         }
 
-        return sprintf('%s%04d', $prefix, $next);
+        return sprintf('%s-%04d', $prefix, $next);
     }
 
     public function save(array $data, ?Product $product = null, ?UploadedFile $msds = null): Product
@@ -38,27 +38,42 @@ class ProductService
             $creating = $product === null;
             $product ??= new Product;
 
+            $landed = $data['landed_cost'] ?? $data['purchase_cost'] ?? null;
+            $active = ($data['status'] ?? null) === 'discontinued'
+                ? false
+                : (bool) ($data['is_active'] ?? true);
+
             $priceChanged = ! $creating && (
                 (float) $product->standard_price !== (float) $data['standard_price']
                 || (float) $product->floor_price !== (float) $data['floor_price']
+                || (float) ($product->landed_cost ?? $product->purchase_cost) !== (float) $landed
             );
 
             $product->fill([
                 'item_code' => $data['item_code'],
                 'name' => $data['name'],
+                'description' => $data['description'] ?? null,
+                'internal_reference' => $data['internal_reference'] ?? null,
                 'category_id' => $data['category_id'],
+                'sub_category_id' => $data['sub_category_id'] ?? null,
+                'chemical_group_id' => $data['chemical_group_id'] ?? null,
+                'product_family' => $data['product_family'] ?? null,
+                'style_code' => $data['style_code'] ?? null,
                 'hsn_code' => $data['hsn_code'],
                 'gst_rate_pct' => $data['gst_rate_pct'],
                 'uom' => $data['uom'],
+                'uom_id' => $data['uom_id'] ?? null,
                 'pack_size' => $data['pack_size'] ?? null,
                 'standard_price' => $data['standard_price'],
                 'floor_price' => $data['floor_price'],
-                'purchase_cost' => $data['purchase_cost'] ?? null,
+                'purchase_cost' => $landed,
+                'landed_cost' => $landed,
                 'reorder_level' => $data['reorder_level'] ?? 0,
                 'shelf_life_days' => $data['shelf_life_days'] ?? null,
                 'batch_tracked' => (bool) ($data['batch_tracked'] ?? true),
                 'hazard_class' => $data['hazard_class'],
-                'is_active' => (bool) ($data['is_active'] ?? true),
+                'is_active' => $active,
+                'status' => $active ? 'active' : 'discontinued',
             ]);
             $product->save();
 
@@ -67,6 +82,7 @@ class ProductService
                     'product_id' => $product->id,
                     'standard_price' => $product->standard_price,
                     'floor_price' => $product->floor_price,
+                    'landed_cost' => $product->landed_cost,
                     'changed_by' => auth()->id(),
                     'effective_from' => now(),
                 ]);
@@ -81,6 +97,33 @@ class ProductService
     }
 
     /**
+     * @param  list<array{label?:string,quantity?:mixed,unit?:string}>  $packs
+     */
+    public function syncPacks(Product $product, array $packs): void
+    {
+        $product->packSizes()->delete();
+        $labels = [];
+
+        foreach ($packs as $pack) {
+            $label = trim((string) ($pack['label'] ?? ''));
+            if ($label === '') {
+                continue;
+            }
+            $product->packSizes()->create([
+                'label' => $label,
+                'quantity' => $pack['quantity'] !== '' && $pack['quantity'] !== null ? $pack['quantity'] : null,
+                'unit' => $pack['unit'] ?? null,
+            ]);
+            $labels[] = $label;
+        }
+
+        if ($labels !== []) {
+            $product->pack_size = implode(', ', $labels);
+            $product->save();
+        }
+    }
+
+    /**
      * @return array{errors: list<array{row:int,messages:list<string>}>, rows: list<array<string,mixed>>}
      */
     public function validateImportRows(array $rows): array
@@ -90,8 +133,11 @@ class ProductService
 
         foreach ($rows as $index => $row) {
             $line = $index + 2; // header is row 1
+            if (blank($row['item_code'] ?? null)) {
+                $row['item_code'] = null;
+            }
             $validator = Validator::make($row, [
-                'item_code' => ['required', 'string', 'max:40', 'unique:products,item_code'],
+                'item_code' => ['nullable', 'string', 'max:40', 'unique:products,item_code'],
                 'name' => ['required', 'string', 'max:190'],
                 'category_code' => ['required', 'string', 'exists:categories,code_prefix'],
                 'hsn_code' => ['required', 'string', 'max:20'],
@@ -131,8 +177,13 @@ class ProductService
             foreach ($rows as $row) {
                 $category = Category::where('code_prefix', $row['category_code'])->firstOrFail();
 
+                $itemCode = trim((string) ($row['item_code'] ?? ''));
+                if ($itemCode === '') {
+                    $itemCode = $this->suggestItemCode($category->id);
+                }
+
                 $this->save([
-                    'item_code' => $row['item_code'],
+                    'item_code' => $itemCode,
                     'name' => $row['name'],
                     'category_id' => $category->id,
                     'hsn_code' => $row['hsn_code'],
@@ -179,5 +230,15 @@ class ProductService
         fclose($handle);
 
         return $rows;
+    }
+
+    public function parseUpload(UploadedFile $file): array
+    {
+        $extension = strtolower($file->getClientOriginalExtension());
+        if ($extension === 'xlsx') {
+            return \App\Support\SimpleXlsx::read($file->getRealPath());
+        }
+
+        return $this->parseCsv($file);
     }
 }

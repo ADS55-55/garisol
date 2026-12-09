@@ -1,4 +1,4 @@
-<section class="gr-content fu-page">
+<section class="gr-content fu-page" x-data="{ dragId: null }">
     <div class="fu-head">
         <div>
             <h1 class="gr-heading" style="margin:0">Follow-ups</h1>
@@ -77,7 +77,45 @@
         @endif
     </div>
 
-    <div class="fu-table-wrap">
+    <x-inv-links :uses="['Visit Feed', 'Approvals', 'ACCTS billing']" :feeds="['Field portal follow-ups', 'Notifications']" />
+    <div class="crm-board">
+        @foreach (['overdue' => 'Overdue', 'today' => 'Today', 'week' => 'This week', 'later' => 'Later'] as $key => $label)
+            @php
+                $bucket = $rows->filter(function ($visit) use ($key, $today) {
+                    $due = $visit->next_action_date?->copy()->startOfDay();
+                    return match ($key) {
+                        'overdue' => $due && $due->lt($today),
+                        'today' => $due && $due->equalTo($today),
+                        'week' => $due && $due->gt($today) && $due->lte($today->copy()->addDays(7)),
+                        default => ! $due || $due->gt($today->copy()->addDays(7)),
+                    };
+                });
+            @endphp
+            <div class="inv-col" @dragover.prevent @drop.prevent="if (dragId && '{{ $key }}' !== 'overdue') { $wire.place(dragId, '{{ $key }}'); dragId = null }">
+                <div class="inv-col-h">{{ $label }}<span>{{ $bucket->count() }}</span></div>
+                @foreach ($bucket as $visit)
+                    <article class="inv-scard {{ $key === 'overdue' ? 'is-overdue' : '' }}" draggable="true" @dragstart="dragId = {{ $visit->id }}" wire:key="fu-card-{{ $visit->id }}">
+                        <div class="p">{{ $visit->customer?->name ?? $visit->lead?->company_name ?? '—' }}</div>
+                        <div class="m">{{ $visit->next_action ?: 'Follow up' }}</div>
+                        <div class="ft">
+                            <span class="gr-avatar" style="width:22px;height:22px;font-size:10px">{{ strtoupper(substr($visit->followUpOwner?->name ?? $visit->by?->name ?? '?', 0, 2)) }}</span>
+                            <span class="gr-pill">{{ $visit->follow_up_type?->label() ?? 'Visit' }}</span>
+                            <span class="gr-quiet">{{ $visit->next_action_date?->format('d M') }}</span>
+                        </div>
+                        <div class="ft">
+                            @if ($visit->follow_up_type?->value === 'ONBOARDING' && $visit->lead_id)
+                                <a class="gr-btn" href="{{ route('crm.onboarding', $visit->lead_id) }}">Continue</a>
+                            @endif
+                            @if ($isSalesHead)
+                                <button type="button" class="gr-btn" wire:click="openReassign({{ $visit->id }})">Reassign</button>
+                            @endif
+                        </div>
+                    </article>
+                @endforeach
+            </div>
+        @endforeach
+    </div>
+    <div class="fu-table-wrap" style="margin-top:16px">
         <table class="fu-table">
             <thead>
                 <tr>
@@ -184,7 +222,6 @@
             </tbody>
         </table>
     </div>
-</section>
 
 @if ($reassignVisitId)
     <div class="gr-modal-backdrop" wire:click.self="$set('reassignVisitId', null)">
@@ -208,3 +245,4 @@
         </div>
     </div>
 @endif
+</section>

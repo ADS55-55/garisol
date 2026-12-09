@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\InvoiceStatus;
 use App\Enums\PaymentReceiptStatus;
 use App\Enums\SalesOrderStatus;
 use App\Enums\UserType;
@@ -109,33 +110,16 @@ class PerformanceService
     {
         $on = ($on ?? now())->copy()->startOfDay();
         $end = $on->copy()->endOfMonth()->startOfDay();
-        $count = 0;
-        $cursor = $on->copy();
 
-        while ($cursor->lte($end)) {
-            if ($cursor->dayOfWeek !== Carbon::SUNDAY) {
-                $count++;
-            }
-            $cursor->addDay();
-        }
-
-        return max(1, $count);
+        return max(1, app(HrCalendarService::class)->workingDays($on, $end));
     }
 
     public function workingDaysInMonth(Carbon $month): int
     {
-        $cursor = $month->copy()->startOfMonth();
-        $end = $month->copy()->endOfMonth()->startOfDay();
-        $count = 0;
-
-        while ($cursor->lte($end)) {
-            if ($cursor->dayOfWeek !== Carbon::SUNDAY) {
-                $count++;
-            }
-            $cursor->addDay();
-        }
-
-        return max(1, $count);
+        return max(1, app(HrCalendarService::class)->workingDays(
+            $month->copy()->startOfMonth(),
+            $month->copy()->endOfMonth()
+        ));
     }
 
     /**
@@ -447,6 +431,44 @@ class PerformanceService
         }
 
         return $this->workingDaysRemaining($now);
+    }
+
+    /**
+     * Customer-wise billing and collection for the month. Same receipt rule as collected().
+     *
+     * @return list<array{name:string,billed:float,collected:float}>
+     */
+    public function customerBreakdown(User $user, ?Carbon $on = null): array
+    {
+        $on = $on ?? now();
+        [$start, $end] = $this->monthBounds($on);
+        $rows = [];
+
+        $customers = Customer::query()->where('owner_id', $user->id)->orderBy('name')->get(['id', 'name']);
+        foreach ($customers as $customer) {
+            $billed = (float) Invoice::query()
+                ->where('customer_id', $customer->id)
+                ->where('status', '!=', InvoiceStatus::CANCELLED)
+                ->whereBetween('invoice_date', [$start, $end])
+                ->sum('grand_total');
+            $collected = (float) PaymentAllocation::query()
+                ->whereNotNull('invoice_id')
+                ->whereHas('receipt', fn ($q) => $q
+                    ->where('status', PaymentReceiptStatus::CLEARED)
+                    ->whereBetween('receipt_date', [$start, $end]))
+                ->whereHas('invoice', fn ($q) => $q->where('customer_id', $customer->id))
+                ->sum('amount');
+            if ($billed <= 0 && $collected <= 0) {
+                continue;
+            }
+            $rows[] = [
+                'name' => $customer->name,
+                'billed' => round($billed, 2),
+                'collected' => round($collected, 2),
+            ];
+        }
+
+        return $rows;
     }
 
     /**

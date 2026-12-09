@@ -3,6 +3,7 @@
 namespace App\Livewire\Ops;
 
 use App\Http\Requests\Ops\StoreGrnRequest;
+use App\Models\Grn;
 use App\Models\Product;
 use App\Models\StorageLocation;
 use App\Models\Supplier;
@@ -20,7 +21,9 @@ class GrnInwardPage extends Component
 {
     use AuthorizesRequests;
 
-    public string $workspace = 'OPS';
+    public string $workspace = 'INVENTORY';
+
+    public bool $showForm = false;
 
     public array $header = [];
 
@@ -115,6 +118,7 @@ class GrnInwardPage extends Component
 
         $this->postedNumber = $grn->grn_number;
         $this->flash = "GRN {$grn->grn_number} posted by {$grn->enteredBy?->name}.";
+        $this->showForm = false;
         $this->header['grn_number'] = $grns->previewNumber();
         $this->lines = [];
         $this->addLine();
@@ -126,6 +130,7 @@ class GrnInwardPage extends Component
             'suppliers' => Supplier::where('is_active', true)->orderBy('name')->get(),
             'products' => Product::where('is_active', true)->with('category')->orderBy('name')->get(),
             'locations' => StorageLocation::with('warehouse')->orderBy('bin_code')->get(),
-        ])->layoutData(['workspace' => $this->workspace, 'title' => 'GRN Inward']);
+            'grns' => Grn::query()->with(['supplier', 'lines', 'enteredBy'])->latest()->limit(40)->get(),
+        ])->layoutData(['workspace' => $this->workspace, 'title' => 'Inward (GRN)']);
     }
 }

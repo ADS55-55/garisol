@@ -90,7 +90,12 @@
             @if ($creditInfo['overdue_days'] > 0)
                 <div class="po-credit-flag warn">Overdue {{ $creditInfo['overdue_days'] }} days</div>
             @endif
-            @if ($creditTone === 'danger')
+            @if ($blocks !== [])
+                <div class="po-credit-flag danger">This order is blocked</div>
+                @foreach ($blocks as $block)
+                    <div class="po-credit-flag danger">{{ $block }}</div>
+                @endforeach
+            @elseif ($creditTone === 'danger')
                 <div class="po-credit-flag danger">Credit breach on submit — needs approval</div>
             @elseif ($creditTone === 'warn')
                 <div class="po-credit-flag warn">Near credit limit (≥90%)</div>
@@ -171,7 +176,8 @@
             <div><span>GST</span><strong>{{ format_inr($runningGst) }}</strong></div>
             <div class="po-summary-grand"><span>Grand total</span><strong>{{ format_inr($orderTotal) }}</strong></div>
         </div>
-        <button type="button" class="gr-btn primary po-submit" wire:click="place" wire:loading.attr="disabled">
+        @error('customer_id') <div class="gr-error">{{ $message }}</div> @enderror
+        <button type="button" class="gr-btn primary po-submit" wire:click="place" wire:loading.attr="disabled" @disabled($blocks !== [])>
             Place order
         </button>
     </section>

@@ -63,7 +63,9 @@ class VisitService
                 }
             }
 
-            return $visit->fresh(['customer', 'lead', 'by']);
+            app(VisitReportService::class)->open($visit);
+
+            return $visit->fresh(['customer', 'lead', 'by', 'report']);
         });
     }
 

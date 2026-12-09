@@ -4,6 +4,7 @@ namespace App\Livewire\Crm;
 
 use App\Http\Requests\Crm\StoreBuyerLoginRequest;
 use App\Models\Customer;
+use App\Models\CustomerUpload;
 use App\Services\AuditService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\Validator;
@@ -27,10 +28,13 @@ class CustomerBuyerLoginPage extends Component
 
     public string $flash = '';
 
+    public string $deliveryInstructions = '';
+
     public function mount(Customer $customer): void
     {
         $this->authorize('view', $customer);
         $this->customer = $customer->loadMissing('owner');
+        $this->deliveryInstructions = (string) $customer->delivery_instructions;
     }
 
     public function save(AuditService $audit): void
@@ -98,9 +102,26 @@ class CustomerBuyerLoginPage extends Component
         $this->flash = 'Buyer login disabled for this customer.';
     }
 
+    public function saveInstructions(): void
+    {
+        $this->authorize('view', $this->customer);
+        $this->customer->update(['delivery_instructions' => $this->deliveryInstructions]);
+        $this->flash = 'Delivery instructions saved.';
+    }
+
+    public function verifyUpload(int $id): void
+    {
+        $this->authorize('view', $this->customer);
+        $upload = CustomerUpload::query()->where('customer_id', $this->customer->id)->findOrFail($id);
+        $upload->update(['status' => 'verified', 'verified_by' => auth()->id(), 'verified_at' => now()]);
+        $this->flash = 'Document verified.';
+    }
+
     public function render()
     {
-        return view('livewire.crm.customer-buyer-login-page')->layoutData([
+        return view('livewire.crm.customer-buyer-login-page', [
+            'uploads' => CustomerUpload::query()->where('customer_id', $this->customer->id)->latest()->get(),
+        ])->layoutData([
             'workspace' => $this->workspace,
             'title' => 'Customer login',
         ]);

@@ -36,7 +36,7 @@ class AdjustmentService
             $value = abs($varianceQty) * (float) $locked->unit_cost;
             $pct = $system > 0 ? (abs($varianceQty) / $system) * 100 : ($varianceQty == 0 ? 0 : 100);
 
-            $thresholdPct = (float) config('garrisol.adjustment.variance_pct_threshold', 5);
+            $thresholdPct = (float) app(\App\Services\Settings::class)->inventory()['variance_approval_pct'];
             $thresholdValue = (float) config('garrisol.adjustment.variance_value_threshold', 10000);
             $needsApproval = abs($pct) > $thresholdPct || $value > $thresholdValue;
 

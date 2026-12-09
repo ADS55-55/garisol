@@ -72,6 +72,7 @@
                     <th class="gr-sortable" wire:click="sortBy('credit_limit')">Credit limit</th>
                     <th class="gr-sortable" wire:click="sortBy('credit_period_days')">Period</th>
                     <th>Outstanding</th>
+                    <th>Bounces</th>
                     <th class="gr-sortable" wire:click="sortBy('status')">Status</th>
                     <th>Last order</th>
                     <th class="cust-actions-col">Actions</th>
@@ -100,11 +101,21 @@
                         </td>
                         <td>
                             <span class="cust-name">{{ $customer->name }}</span>
+                            @if ($customer->grade)
+                                <span class="gr-pill" style="margin-left:6px">{{ $customer->grade->code }}</span>
+                            @endif
                         </td>
                         <td class="cust-money">{{ format_inr($customer->credit_limit) }}</td>
                         <td class="gr-mono">{{ $customer->credit_period_days }}d</td>
                         <td class="cust-money {{ $outstanding > 0 ? 'is-due' : '' }}">
                             {{ $outstanding > 0 ? format_inr($outstanding) : '—' }}
+                        </td>
+                        <td>
+                            @if ($customer->bounced_count > 0)
+                                <span class="gr-pill danger">{{ $customer->bounced_count }} flagged</span>
+                            @else
+                                <span class="gr-quiet">0</span>
+                            @endif
                         </td>
                         <td>
                             <span class="cust-status tone-{{ $statusTone }}">{{ $statusLabel }}</span>
@@ -122,7 +133,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="cust-empty">
+                        <td colspan="9" class="cust-empty">
                             No customers
                             @if ($activeStatus !== 'all')
                                 for {{ strtolower(str_replace('_', ' ', $activeStatus)) }}

@@ -8,6 +8,7 @@ class PaymentTerm extends BusinessModel
     {
         return [
             'advance_pct' => 'decimal:2',
+            'is_default' => 'boolean',
         ];
     }
 

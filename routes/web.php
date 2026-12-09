@@ -1,16 +1,41 @@
 <?php
 
+use App\Http\Controllers\Control\DocumentDownloadController;
+use App\Http\Controllers\Hr\PayslipController;
+use App\Http\Controllers\OwnedDocumentController;
+use App\Http\Controllers\Reports\ReportExportController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ShellController;
-use App\Livewire\Admin\MastersPage;
-use App\Livewire\Admin\UsersPage;
+use App\Livewire\Accounts\ChequesPage;
+use App\Livewire\Accounts\LedgerPage;
+use App\Livewire\Accounts\TallyPage;
 use App\Livewire\Command\ApprovalDetailPage;
 use App\Livewire\Command\ApprovalsPage;
+use App\Livewire\Command\CollectionsPage;
+use App\Livewire\Command\InboxPage;
+use App\Livewire\Command\IntelligencePage;
+use App\Livewire\Command\InventoryViewPage;
 use App\Livewire\Command\OverviewPage;
 use App\Livewire\Command\PerformanceBoardPage;
+use App\Livewire\Command\SalesAnalysisPage;
 use App\Livewire\Command\TargetsPage;
+use App\Livewire\Control\AuditLogPage;
+use App\Livewire\Control\IntegrationsPage;
 use App\Livewire\Control\MastersHubPage;
+use App\Livewire\Control\SettingsPage;
 use App\Livewire\Control\UsersRolesPage;
+use App\Livewire\Hr\AttendancePage;
+use App\Livewire\Hr\DashboardPage;
+use App\Livewire\Hr\DocumentsPage;
+use App\Livewire\Hr\EmployeesPage;
+use App\Livewire\Hr\ExitsPage;
+use App\Livewire\Hr\LeavePage;
+use App\Livewire\Hr\MePage;
+use App\Livewire\Hr\PayrollPage;
+use App\Livewire\Hr\SetupPage;
+use App\Livewire\Hr\StatutoryPage;
+use App\Livewire\Crm\PriceListsPage;
+use App\Livewire\Crm\VisitReportsPage;
 use App\Livewire\Crm\Customer360;
 use App\Livewire\Crm\CustomerBuyerLoginPage;
 use App\Livewire\Crm\CustomersIndex;
@@ -20,6 +45,11 @@ use App\Livewire\Crm\OnboardingWizard;
 use App\Livewire\Crm\PipelinePage;
 use App\Livewire\Crm\SalesTeamPage;
 use App\Livewire\Crm\VisitFeedPage;
+use App\Livewire\Inventory\AlertsPage;
+use App\Livewire\Inventory\BatchesPage;
+use App\Livewire\Inventory\QuarantinePage;
+use App\Livewire\Inventory\ReturnsPage;
+use App\Livewire\Inventory\SamplesPage;
 use App\Livewire\Ops\AdjustmentsPage;
 use App\Livewire\Ops\CurrentStockPage;
 use App\Livewire\Ops\DispatchCreatePage;
@@ -49,8 +79,18 @@ use App\Livewire\Portal\PortalOrdersPage;
 use App\Livewire\Portal\PortalRelationshipVisitPage;
 use App\Livewire\Portal\PortalTargetsPage;
 use App\Livewire\Portal\PortalTodayPage;
+use App\Livewire\Reports\LibraryPage;
+use App\Livewire\Reports\ScheduledPage;
+use App\Livewire\Reports\ViewerPage;
 use App\Livewire\Portal\PortalVisitsPage;
+use App\Http\Controllers\Buyer\BuyerFileController;
+use App\Livewire\Buyer\BuyerDocumentsPage;
 use App\Livewire\Buyer\BuyerHomePage;
+use App\Livewire\Buyer\BuyerInvoicesPage;
+use App\Livewire\Buyer\BuyerLedgerPage;
+use App\Livewire\Buyer\BuyerOrderShow;
+use App\Livewire\Delivery\DeliveryHomePage;
+use App\Livewire\Ops\DeliveryBoardPage;
 use App\Livewire\Buyer\BuyerLoginPage;
 use App\Livewire\Buyer\BuyerOrderCreatePage;
 use App\Livewire\Buyer\BuyerOrdersPage;
@@ -67,12 +107,24 @@ Route::get('/', function () {
 });
 
 Route::middleware(['auth'])->group(function () {
+    $soon = static function (string $workspace, string $title, string $description) {
+        return static function () use ($workspace, $title, $description) {
+            return app(ShellController::class)->placeholder(request(), $workspace, $title, $description);
+        };
+    };
+
+    $forward = static function (string $target) {
+        return static function () use ($target) {
+            return redirect()->route($target, request()->query(), 301);
+        };
+    };
+
     Route::get('/dashboard', function () {
         return redirect()->route(Navigation::homeRoute(auth()->user()));
     })->name('dashboard');
 
-    Route::get('/masters', MastersPage::class)->name('admin.masters');
-    Route::get('/users', UsersPage::class)->name('admin.users');
+    Route::redirect('/masters', '/control/masters')->name('admin.masters');
+    Route::redirect('/users', '/control/users')->name('admin.users');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
@@ -82,7 +134,7 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('permission:customers.view')
         ->name('customers.show');
 
-    Route::prefix('command')->name('command.')->group(function () {
+    Route::prefix('command')->name('command.')->group(function () use ($soon) {
         Route::get('/overview', OverviewPage::class)->name('overview');
         Route::get('/approvals', ApprovalsPage::class)
             ->middleware('permission:approvals.view')->name('approvals');
@@ -92,9 +144,14 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('permission:targets.view')->name('targets');
         Route::get('/performance', PerformanceBoardPage::class)
             ->middleware('permission:targets.view')->name('performance');
+        Route::get('/inbox', InboxPage::class)->name('inbox');
+        Route::get('/sales-analysis', SalesAnalysisPage::class)->name('sales-analysis');
+        Route::get('/collections', CollectionsPage::class)->name('collections');
+        Route::get('/inventory', InventoryViewPage::class)->name('inventory');
+        Route::get('/intelligence', IntelligencePage::class)->name('intelligence');
     });
 
-    Route::prefix('crm')->name('crm.')->group(function () {
+    Route::prefix('crm')->name('crm.')->group(function () use ($soon) {
         Route::get('/customers', CustomersIndex::class)
             ->middleware('permission:customers.view')->name('customers');
         Route::get('/customers/{customer}/buyer-login', CustomerBuyerLoginPage::class)
@@ -113,11 +170,13 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('permission:visits.view')->name('pipeline');
         Route::get('/team', SalesTeamPage::class)
             ->middleware('permission:targets.view')->name('team');
-        Route::get('/pricelists', fn () => app(ShellController::class)->placeholder(request(), 'CRM', 'Price Lists'))
+        Route::get('/pricelists', PriceListsPage::class)
             ->middleware('permission:customers.view')->name('pricelists');
+        Route::get('/visit-reports', VisitReportsPage::class)
+            ->middleware('permission:visits.view')->name('visit-reports');
     });
 
-    Route::prefix('ops')->name('ops.')->group(function () {
+    Route::prefix('ops')->name('ops.')->group(function () use ($soon, $forward) {
         Route::get('/orders', OrdersIndexPage::class)
             ->middleware('permission:orders.view')->name('orders');
         Route::get('/orders/create', OrdersCreatePage::class)
@@ -138,38 +197,95 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('permission:invoices.view')->name('invoices.show');
         Route::get('/invoices/{invoice}/print', TaxInvoicePrintController::class)
             ->middleware('permission:invoices.view')->name('invoices.print');
+        Route::get('/invoicing', $soon('OPS', 'Invoicing Queue', 'Dispatches ready to invoice, in the order they should be billed.'))
+            ->middleware('permission:invoices.view')->name('invoicing');
+        Route::get('/dispatch-history', $soon('OPS', 'Dispatch History', 'Completed dispatches with challan, vehicle, and invoice status.'))
+            ->middleware('permission:dispatch.view')->name('dispatch-history');
+        Route::get('/deliveries', DeliveryBoardPage::class)
+            ->middleware('permission:dispatch.view')->name('deliveries');
 
-        Route::prefix('inventory')->name('inventory.')->middleware('permission:inventory.view')->group(function () {
-            Route::get('/stock', CurrentStockPage::class)->name('stock');
-            Route::get('/inward', GrnInwardPage::class)->name('inward');
-            Route::get('/outward', OutwardPage::class)->name('outward');
-            Route::get('/adjustments', AdjustmentsPage::class)->name('adjustments');
-        });
-
-        Route::prefix('accounts')->name('accounts.')->middleware('permission:accounts.view')->group(function () {
-            Route::get('/receivables', ReceivablesPage::class)->name('receivables');
-            Route::get('/receipts', ReceiptsPage::class)->name('receipts');
-            Route::get('/notes', NotesPage::class)->name('notes');
-        });
-
-        // Legacy redirects
-        Route::redirect('/stock', '/ops/inventory/stock')->name('stock');
-        Route::redirect('/inward', '/ops/inventory/inward')->name('inward');
-        Route::redirect('/outward', '/ops/inventory/outward')->name('outward');
-        Route::redirect('/receivables', '/ops/accounts/receivables')->name('receivables');
-        Route::redirect('/receipts', '/ops/accounts/receipts')->name('receipts');
-        Route::redirect('/notes', '/ops/accounts/notes')->name('notes');
+        // Previous inventory and accounts URLs. Names stay so older route() calls still resolve.
+        Route::get('/inventory/stock', $forward('inv.stock'))->name('inventory.stock');
+        Route::get('/inventory/inward', $forward('inv.inward'))->name('inventory.inward');
+        Route::get('/inventory/outward', $forward('inv.outward'))->name('inventory.outward');
+        Route::get('/inventory/adjustments', $forward('inv.adjustments'))->name('inventory.adjustments');
+        Route::get('/accounts/receivables', $forward('accounts.receivables'))->name('accounts.receivables');
+        Route::get('/accounts/receipts', $forward('accounts.receipts'))->name('accounts.receipts');
+        Route::get('/accounts/notes', $forward('accounts.notes'))->name('accounts.notes');
+        Route::get('/stock', $forward('inv.stock'))->name('stock');
+        Route::get('/inward', $forward('inv.inward'))->name('inward');
+        Route::get('/outward', $forward('inv.outward'))->name('outward');
+        Route::get('/receivables', $forward('accounts.receivables'))->name('receivables');
+        Route::get('/receipts', $forward('accounts.receipts'))->name('receipts');
+        Route::get('/notes', $forward('accounts.notes'))->name('notes');
     });
 
-    Route::prefix('control')->name('control.')->group(function () {
+    Route::prefix('inv')->name('inv.')->middleware('permission:inventory.view')->group(function () use ($soon) {
+        Route::get('/stock', CurrentStockPage::class)->name('stock');
+        Route::get('/quarantine', QuarantinePage::class)->name('quarantine');
+        Route::get('/batches', BatchesPage::class)->name('batches');
+        Route::get('/alerts', AlertsPage::class)->name('alerts');
+        Route::get('/inward', GrnInwardPage::class)->name('inward');
+        Route::get('/outward', OutwardPage::class)->name('outward');
+        Route::get('/returns', ReturnsPage::class)->name('returns');
+        Route::get('/adjustments', AdjustmentsPage::class)->name('adjustments');
+        Route::get('/samples', SamplesPage::class)->name('samples');
+    });
+
+    Route::prefix('accounts')->name('accounts.')->middleware('permission:accounts.view')->group(function () use ($soon) {
+        Route::get('/receivables', ReceivablesPage::class)->name('receivables');
+        Route::get('/receipts', ReceiptsPage::class)->name('receipts');
+        Route::get('/cheques', ChequesPage::class)->name('cheques');
+        Route::get('/notes', NotesPage::class)->name('notes');
+        Route::get('/ledger', LedgerPage::class)->name('ledger');
+        Route::get('/tally', TallyPage::class)->name('tally');
+    });
+
+    Route::prefix('control')->name('control.')->group(function () use ($soon) {
         Route::get('/masters', MastersHubPage::class)
             ->middleware('permission:masters.view')->name('masters');
         Route::get('/users', UsersRolesPage::class)
             ->middleware('permission:users.view')->name('users');
-        Route::get('/audit', fn () => redirect()->route('control.users', ['tab' => 'audit']))
+        Route::get('/audit', AuditLogPage::class)
             ->middleware('permission:audit.view')->name('audit');
-        Route::get('/settings', fn () => app(ShellController::class)->placeholder(request(), 'CONTROL', 'Settings'))
+        Route::get('/settings', SettingsPage::class)
             ->middleware('permission:settings.view')->name('settings');
+        Route::get('/integrations', IntegrationsPage::class)
+            ->middleware('permission:settings.view')->name('integrations');
+        Route::get('/documents/{document}', DocumentDownloadController::class)
+            ->middleware('permission:masters.view|inventory.view')->name('documents.download');
+    });
+
+    Route::get('/me', MePage::class)->name('me.home');
+    Route::get('/me/payslips/{line}', PayslipController::class)->name('me.payslips');
+    Route::get('/files/documents/{document}', OwnedDocumentController::class)->name('files.documents');
+
+    Route::get('/delivery', DeliveryHomePage::class)->name('delivery.home');
+    Route::get('/delivery/{dispatch}', DeliveryHomePage::class)->name('delivery.show');
+
+    Route::prefix('hr')->name('hr.')->middleware('permission:hr.view')->group(function () {
+        Route::get('/', DashboardPage::class)->name('dashboard');
+        Route::get('/employees', EmployeesPage::class)->name('employees');
+        Route::get('/attendance', AttendancePage::class)->name('attendance');
+        Route::get('/leave', LeavePage::class)->name('leave');
+        Route::get('/payroll', PayrollPage::class)->middleware('permission:hr.salary.view')->name('payroll');
+        Route::get('/statutory', StatutoryPage::class)->middleware('permission:hr.salary.view')->name('statutory');
+        Route::get('/exits', ExitsPage::class)->name('exits');
+        Route::get('/documents', DocumentsPage::class)->name('documents');
+        Route::get('/setup', SetupPage::class)->name('setup');
+    });
+
+    Route::prefix('reports')->name('reports.')->middleware('permission:reports.view')->group(function () {
+        Route::get('/', LibraryPage::class)->name('index');
+        Route::get('/scheduled', ScheduledPage::class)->name('scheduled');
+        Route::get('/sales', LibraryPage::class)->name('sales');
+        Route::get('/collections', LibraryPage::class)->name('collections');
+        Route::get('/inventory', LibraryPage::class)->name('inventory');
+        Route::get('/invoicing', LibraryPage::class)->name('invoicing');
+        Route::get('/hr', LibraryPage::class)->name('hr');
+        Route::get('/management', LibraryPage::class)->name('management');
+        Route::get('/{key}/export/{format}', ReportExportController::class)->name('export');
+        Route::get('/{key}', ViewerPage::class)->name('show');
     });
 
     Route::prefix('portal')->name('portal.')->middleware('portal')->group(function () {
@@ -221,8 +337,16 @@ Route::prefix('buyer')->name('buyer.')->group(function () {
         Route::get('/', BuyerHomePage::class)->name('home');
         Route::get('/orders', BuyerOrdersPage::class)->name('orders');
         Route::get('/orders/create', BuyerOrderCreatePage::class)->name('orders.create');
+        Route::get('/orders/{order}', BuyerOrderShow::class)->name('orders.show');
+        Route::get('/invoices', BuyerInvoicesPage::class)->name('invoices');
+        Route::get('/invoices/{invoice}/pdf', [BuyerFileController::class, 'invoice'])->name('invoices.pdf');
         Route::get('/outstanding', BuyerOutstandingPage::class)->name('outstanding');
+        Route::get('/ledger', BuyerLedgerPage::class)->name('ledger');
+        Route::get('/ledger/{format}', [BuyerFileController::class, 'ledger'])->whereIn('format', ['pdf', 'excel'])->name('ledger.pdf');
         Route::get('/products', BuyerProductsPage::class)->name('products');
+        Route::get('/products/{product}/{kind}', [BuyerFileController::class, 'product'])->whereIn('kind', ['msds', 'spec'])->name('products.file');
+        Route::get('/documents', BuyerDocumentsPage::class)->name('documents');
+        Route::get('/documents/{upload}', [BuyerFileController::class, 'upload'])->name('uploads.download');
     });
 });
 

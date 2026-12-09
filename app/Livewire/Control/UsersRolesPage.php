@@ -7,8 +7,9 @@ use App\Http\Requests\Control\StoreUserRequest;
 use App\Http\Requests\Control\SyncRolePermissionsRequest;
 use App\Http\Requests\Control\UpdateUserRequest;
 use App\Livewire\Concerns\WithDataTable;
-use App\Models\AuditLog;
+use App\Models\OrgUnit;
 use App\Models\User;
+use App\Enums\OrgUnitType;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -44,19 +45,24 @@ class UsersRolesPage extends Component
 
     public array $rolePermissions = [];
 
-    public string $auditUser = '';
+    public string $typeFilter = '';
 
-    public string $auditEntity = '';
+    public string $roleFilter = '';
 
-    public string $auditFrom = '';
+    public string $activeFilter = 'active';
 
-    public string $auditTo = '';
+    public string $roleName = '';
 
     public string $flash = '';
 
     public function mount(): void
     {
         $this->authorize('viewAny', User::class);
+        if ($this->tab === 'audit') {
+            $this->redirect(route('control.audit'), navigate: true);
+
+            return;
+        }
         $this->sortField = 'name';
         $this->sortDirection = 'asc';
         $this->resetUserForm();
@@ -65,18 +71,33 @@ class UsersRolesPage extends Component
 
     public function setTab(string $tab): void
     {
+        if ($tab === 'audit') {
+            $this->redirect(route('control.audit'), navigate: true);
+
+            return;
+        }
         $this->tab = $tab;
         $this->resetPage();
-        $this->resetPage('auditPage');
         $this->flash = '';
     }
 
     public function openCreateUser(): void
     {
         $this->authorize('create', User::class);
+        $this->resetValidation();
+        $this->flash = '';
         $this->editingUserId = null;
         $this->resetUserForm();
+        $this->userForm['employee_code'] = $this->nextEmployeeCode($this->userForm['user_type']);
         $this->showUserModal = true;
+    }
+
+    public function closeUserModal(): void
+    {
+        $this->showUserModal = false;
+        $this->editingUserId = null;
+        $this->resetValidation();
+        $this->resetUserForm();
     }
 
     public function openEditUser(int $userId): void
@@ -84,6 +105,8 @@ class UsersRolesPage extends Component
         $user = User::findOrFail($userId);
         $this->authorize('update', $user);
 
+        $this->resetValidation();
+        $this->flash = '';
         $this->editingUserId = $user->id;
         $this->userForm = [
             'id' => $user->id,
@@ -97,6 +120,12 @@ class UsersRolesPage extends Component
             'agency_name' => $user->agency_name,
             'commission_pct' => $user->commission_pct,
             'territory' => $user->territory,
+            'joining_date' => $user->joining_date?->toDateString(),
+            'agreement_valid_till' => $user->agreement_valid_till?->toDateString(),
+            'department_id' => $user->department_id,
+            'designation_id' => $user->designation_id,
+            'branch_id' => $user->branch_id,
+            'hr_profile_id' => $user->hr_profile_id,
             'is_active' => $user->is_active,
             'role' => $user->getRoleNames()->first() ?? $user->user_type?->value,
         ];
@@ -105,15 +134,23 @@ class UsersRolesPage extends Component
 
     public function updatedUserFormUserType($value): void
     {
-        $this->userForm['role'] = $value;
+        if (! $this->editingUserId) {
+            $this->userForm['role'] = $value === UserType::DELIVERY_PERSON->value ? 'DELIVERY' : $value;
+            $this->userForm['employee_code'] = $this->nextEmployeeCode($value);
+        }
     }
 
     public function saveUser(): void
     {
         $payload = $this->userForm;
         $payload['is_active'] = (bool) ($payload['is_active'] ?? true);
-        if (($payload['reporting_manager_id'] ?? '') === '') {
-            $payload['reporting_manager_id'] = null;
+        foreach (['reporting_manager_id', 'department_id', 'designation_id', 'branch_id', 'hr_profile_id', 'joining_date', 'agreement_valid_till'] as $key) {
+            if (($payload[$key] ?? '') === '') {
+                $payload[$key] = null;
+            }
+        }
+        if (blank($payload['employee_code'] ?? null)) {
+            $payload['employee_code'] = $this->nextEmployeeCode($payload['user_type'] ?? UserType::EMPLOYEE->value);
         }
 
         if ($this->editingUserId) {
@@ -140,8 +177,7 @@ class UsersRolesPage extends Component
             $this->flash = 'User created.';
         }
 
-        $this->showUserModal = false;
-        $this->resetUserForm();
+        $this->closeUserModal();
     }
 
     public function toggleActive(int $userId): void
@@ -176,6 +212,52 @@ class UsersRolesPage extends Component
         DB::table('sessions')->where('user_id', $user->id)->delete();
 
         $this->flash = "Temporary password for {$user->email}: {$temporary}";
+    }
+
+    public function forceLogout(int $userId): void
+    {
+        $user = User::findOrFail($userId);
+        $this->authorize('update', $user);
+        DB::table('sessions')->where('user_id', $user->id)->delete();
+        app(\App\Services\AuditService::class)->log('logout', User::class, $user->id, null, ['forced' => true], module: 'Users', entityLabel: $user->email);
+        $this->flash = "Signed {$user->name} out of every session.";
+    }
+
+    public function createRole(): void
+    {
+        abort_unless(auth()->user()?->can('users.edit'), 403);
+        $name = strtoupper(trim($this->roleName));
+        Validator::make(['name' => $name], ['name' => ['required', 'string', 'max:40', 'unique:roles,name']])->validate();
+        Role::create(['name' => $name, 'guard_name' => 'web']);
+        $this->selectedRole = $name;
+        $this->roleName = '';
+        $this->rolePermissions = [];
+        $this->flash = "Role {$name} created.";
+    }
+
+    public function cloneRole(): void
+    {
+        abort_unless(auth()->user()?->can('users.edit'), 403);
+        $source = Role::findByName($this->selectedRole);
+        $name = strtoupper(trim($this->roleName)) ?: $source->name.'_COPY';
+        Validator::make(['name' => $name], ['name' => ['required', 'string', 'max:40', 'unique:roles,name']])->validate();
+        $clone = Role::create(['name' => $name, 'guard_name' => 'web']);
+        $clone->syncPermissions($source->permissions);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->selectedRole = $name;
+        $this->roleName = '';
+        $this->loadRolePermissions();
+        $this->flash = "Cloned {$source->name} to {$name}.";
+    }
+
+    public function selectAllPermissions(): void
+    {
+        $this->rolePermissions = Permission::orderBy('name')->pluck('name')->all();
+    }
+
+    public function clearPermissions(): void
+    {
+        $this->rolePermissions = [];
     }
 
     public function updatedSelectedRole(): void
@@ -213,14 +295,17 @@ class UsersRolesPage extends Component
         $role = Role::findByName($this->selectedRole);
         $before = $role->permissions->pluck('name')->sort()->values()->all();
         $role->syncPermissions($this->rolePermissions);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
         $after = $role->fresh()->permissions->pluck('name')->sort()->values()->all();
 
         app(\App\Services\AuditService::class)->log(
-            'role.permissions_synced',
+            'permission_changed',
             'Spatie\\Permission\\Models\\Role',
             $role->id,
             ['permissions' => $before],
             ['permissions' => $after, 'role' => $role->name],
+            module: 'Users',
+            entityLabel: $role->name,
         );
 
         $this->flash = "Permissions synced for {$this->selectedRole}.";
@@ -242,37 +327,35 @@ class UsersRolesPage extends Component
                         ->orWhere('employee_code', 'like', $term);
                 });
             })
+            ->when($this->typeFilter !== '', fn ($q) => $q->where('user_type', $this->typeFilter))
+            ->when($this->roleFilter !== '', fn ($q) => $q->whereHas('roles', fn ($role) => $role->where('name', $this->roleFilter)))
+            ->when($this->activeFilter === 'active', fn ($q) => $q->where('is_active', true))
+            ->when($this->activeFilter === 'inactive', fn ($q) => $q->where('is_active', false))
             ->orderBy($sort, $this->sortDirection)
             ->paginate($this->perPage);
 
-        $modules = [
-            'masters', 'users', 'customers', 'approvals', 'visits', 'orders',
-            'dispatch', 'invoices', 'inventory', 'accounts', 'targets', 'settings', 'audit',
+        $groups = [
+            'Command' => ['approvals', 'targets'],
+            'CRM' => ['customers', 'visits'],
+            'Operations' => ['orders', 'invoices', 'dispatch'],
+            'Inventory' => ['inventory'],
+            'Accounts' => ['accounts'],
+            'HR' => ['hr'],
+            'Reports' => ['reports'],
+            'Control' => ['masters', 'users', 'audit', 'settings'],
         ];
         $actions = ['view', 'create', 'edit', 'delete', 'approve'];
-
-        $audits = collect();
-        if ($this->tab === 'audit') {
-            $this->authorize('viewAny', AuditLog::class);
-            $audits = AuditLog::query()
-                ->with('user')
-                ->when($this->auditUser !== '', fn ($q) => $q->where('user_id', $this->auditUser))
-                ->when($this->auditEntity !== '', fn ($q) => $q->where('entity_type', 'like', '%'.$this->auditEntity.'%'))
-                ->when($this->auditFrom !== '', fn ($q) => $q->whereDate('created_at', '>=', $this->auditFrom))
-                ->when($this->auditTo !== '', fn ($q) => $q->whereDate('created_at', '<=', $this->auditTo))
-                ->latest('created_at')
-                ->paginate($this->perPage, pageName: 'auditPage');
-        }
 
         return view('livewire.control.users-roles-page', [
             'users' => $users,
             'roles' => Role::orderBy('name')->get(),
-            'managers' => User::query()->whereIn('user_type', [UserType::ADMIN, UserType::SALES_HEAD])->orderBy('name')->get(),
+            'managers' => User::query()->whereIn('user_type', [UserType::ADMIN, UserType::MANAGEMENT, UserType::SALES_HEAD])->orderBy('name')->get(),
+            'departments' => OrgUnit::where('type', OrgUnitType::DEPARTMENT)->where('is_active', true)->orderBy('name')->get(),
+            'designations' => OrgUnit::where('type', OrgUnitType::DESIGNATION)->where('is_active', true)->orderBy('name')->get(),
+            'branches' => OrgUnit::where('type', OrgUnitType::BRANCH)->where('is_active', true)->orderBy('name')->get(),
             'userTypes' => UserType::cases(),
-            'modules' => $modules,
+            'groups' => $groups,
             'actions' => $actions,
-            'audits' => $audits,
-            'auditUsers' => User::orderBy('name')->get(['id', 'name']),
             'permissionCount' => Permission::count(),
         ])->layoutData([
             'workspace' => $this->workspace,
@@ -289,13 +372,31 @@ class UsersRolesPage extends Component
             'password' => '',
             'user_type' => UserType::IN_HOUSE_SALES->value,
             'phone' => '',
-            'employee_code' => '',
+            'employee_code' => $this->nextEmployeeCode(UserType::IN_HOUSE_SALES->value),
             'reporting_manager_id' => null,
             'agency_name' => '',
             'commission_pct' => null,
             'territory' => '',
+            'joining_date' => null,
+            'agreement_valid_till' => null,
+            'department_id' => null,
+            'designation_id' => null,
+            'branch_id' => null,
+            'hr_profile_id' => null,
             'is_active' => true,
             'role' => UserType::IN_HOUSE_SALES->value,
         ];
+    }
+
+    private function nextEmployeeCode(string $type): string
+    {
+        $prefix = $type === UserType::AGENT->value ? 'AGT' : 'EMP';
+        $latest = User::withTrashed()->where('employee_code', 'like', $prefix.'-%')->orderByDesc('id')->value('employee_code');
+        $next = 1;
+        if ($latest && preg_match('/(\d+)$/', $latest, $matches)) {
+            $next = ((int) $matches[1]) + 1;
+        }
+
+        return sprintf('%s-%03d', $prefix, $next);
     }
 }

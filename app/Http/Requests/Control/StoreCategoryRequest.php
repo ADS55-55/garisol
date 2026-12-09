@@ -17,6 +17,8 @@ class StoreCategoryRequest extends FormRequest
             'name' => ['required', 'string', 'max:120'],
             'code_prefix' => ['required', 'string', 'max:20'],
             'parent_id' => ['nullable', 'exists:categories,id'],
+            'default_uom_id' => ['nullable', 'exists:units_of_measure,id'],
+            'sort_order' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

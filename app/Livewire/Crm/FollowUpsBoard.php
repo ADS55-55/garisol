@@ -108,6 +108,26 @@ class FollowUpsBoard extends Component
         $this->flash = 'Follow-up completed with a new visit.';
     }
 
+    public function place(int $visitId, string $column): void
+    {
+        if ($column === 'overdue') {
+            return;
+        }
+        $visit = Visit::query()->findOrFail($visitId);
+        $this->authorize('update', $visit);
+        $date = match ($column) {
+            'today' => now()->timezone('Asia/Kolkata')->toDateString(),
+            'week' => now()->timezone('Asia/Kolkata')->addDays(3)->toDateString(),
+            'later' => now()->timezone('Asia/Kolkata')->addDays(7)->toDateString(),
+            default => null,
+        };
+        if (! $date) {
+            return;
+        }
+        $visit->update(['next_action_date' => $date]);
+        $this->flash = 'Due date moved to '.$date.'.';
+    }
+
     public function openReassign(int $visitId): void
     {
         abort_unless($this->isSalesHead(), 403);

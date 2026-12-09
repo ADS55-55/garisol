@@ -9,6 +9,7 @@ class ProductPriceHistory extends BusinessModel
         return [
             'standard_price' => 'decimal:2',
             'floor_price' => 'decimal:2',
+            'landed_cost' => 'decimal:2',
             'effective_from' => 'date',
         ];
     }

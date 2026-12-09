@@ -14,7 +14,7 @@ use App\Models\PaymentAllocation;
 use App\Models\PaymentReceipt;
 use App\Models\User;
 use App\Notifications\ChequeBouncedNotification;
-use App\Notifications\PaymentReceivedNotification;
+use App\Events\PaymentReceived;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -345,19 +345,6 @@ class PaymentService
             $receipt->mode?->value ?? '—',
         );
 
-        $firstInvoiceId = $receipt->allocations
-            ->filter(fn ($a) => $a->invoice_id)
-            ->map(fn ($a) => (int) $a->invoice_id)
-            ->first();
-
-        $customer->owner?->notify(new PaymentReceivedNotification(
-            'Payment received',
-            $message,
-            $receipt,
-            array_filter([
-                'customer_id' => $customer->id,
-                'invoice_id' => $firstInvoiceId,
-            ]),
-        ));
+        event(new PaymentReceived($receipt, $message));
     }
 }

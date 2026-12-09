@@ -21,8 +21,12 @@ class PortalTargetsPage extends Component
 
     public function render(PerformanceService $performance)
     {
+        $user = auth()->user();
+
         return view('livewire.portal.targets-page', [
-            'target' => $performance->monthProgress(auth()->user()),
+            'target' => $performance->monthProgress($user),
+            'customers' => $performance->customerBreakdown($user),
+            'history' => $performance->momSparkline($user, 6),
         ])->layoutData(['title' => 'Targets']);
     }
 }

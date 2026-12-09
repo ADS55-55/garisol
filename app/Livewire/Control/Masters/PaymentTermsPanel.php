@@ -45,14 +45,21 @@ class PaymentTermsPanel extends Component
         $term = PaymentTerm::findOrFail($id);
         $this->authorize('update', $term);
         $this->editingId = $term->id;
-        $this->form = array_merge($term->only(['label', 'credit_days', 'advance_pct', 'description']), ['id' => $term->id]);
+        $this->form = array_merge($term->only(['label', 'credit_days', 'advance_pct', 'balance_rule', 'is_default', 'description']), ['id' => $term->id]);
         $this->showModal = true;
     }
 
     public function save(): void
     {
-        $validated = Validator::make($this->form, (new StorePaymentTermRequest)->rules())->validate();
+        $payload = $this->form;
+        $payload['is_default'] = (bool) ($payload['is_default'] ?? false);
+        $payload['balance_rule'] = $payload['balance_rule'] ?: 'none';
+        $validated = Validator::make($payload, (new StorePaymentTermRequest)->rules())->validate();
         unset($validated['id']);
+
+        if (! empty($validated['is_default'])) {
+            PaymentTerm::query()->where('id', '!=', $this->editingId ?? 0)->update(['is_default' => false]);
+        }
 
         if ($this->editingId) {
             $term = PaymentTerm::findOrFail($this->editingId);
@@ -74,7 +81,7 @@ class PaymentTermsPanel extends Component
         $term = PaymentTerm::findOrFail($id);
         $this->authorize('delete', $term);
         $term->delete();
-        $this->flash = 'Payment term deleted.';
+        $this->flash = 'Payment term deactivated.';
     }
 
     public function render()
@@ -97,6 +104,8 @@ class PaymentTermsPanel extends Component
             'label' => '',
             'credit_days' => 0,
             'advance_pct' => 0,
+            'balance_rule' => 'none',
+            'is_default' => false,
             'description' => '',
         ];
     }

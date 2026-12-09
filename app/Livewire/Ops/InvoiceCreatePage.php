@@ -53,6 +53,9 @@ class InvoiceCreatePage extends Component
 
         $this->invoice_date = now()->toDateString();
         $this->payment_mode = PaymentMode::CASH->value;
+        if (request()->boolean('cash_sale')) {
+            $this->cash_sale = true;
+        }
     }
 
     public function save(InvoiceService $invoices): void

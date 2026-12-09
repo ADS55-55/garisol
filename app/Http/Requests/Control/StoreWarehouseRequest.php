@@ -15,7 +15,9 @@ class StoreWarehouseRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:120'],
+            'code' => ['nullable', 'string', 'max:20'],
             'address' => ['required', 'string'],
+            'is_active' => ['sometimes', 'boolean'],
         ];
     }
 }

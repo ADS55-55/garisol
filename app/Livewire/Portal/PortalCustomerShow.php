@@ -3,11 +3,13 @@
 namespace App\Livewire\Portal;
 
 use App\Enums\CustomerPriceStatus;
+use App\Enums\InvoiceStatus;
 use App\Livewire\Concerns\WithDataTable;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\SalesOrder;
 use App\Models\Visit;
+use App\Services\ReceivablesService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -43,10 +45,21 @@ class PortalCustomerShow extends Component
         $this->resetPage();
     }
 
-    public function render()
+    public function render(ReceivablesService $receivables)
     {
         // Re-verify ownership on every render (leak test)
         $this->authorize('view', $this->customer);
+        $this->customer->loadMissing('grade');
+        $ledger = $receivables->customerLedger($this->customer);
+        $outstanding = $ledger === [] ? 0 : (float) $ledger[array_key_last($ledger)]['balance'];
+        $overdue = Invoice::query()
+            ->where('customer_id', $this->customer->id)
+            ->whereNotIn('status', [InvoiceStatus::PAID, InvoiceStatus::CANCELLED])
+            ->whereDate('due_date', '<', now()->toDateString())
+            ->get()
+            ->sum(fn (Invoice $invoice) => $invoice->balance);
+        $lastVisit = $this->customer->visits()->latest('visit_date')->first();
+        $lastOrder = $this->customer->salesOrders()->latest('order_date')->first();
 
         $prices = collect();
         $orders = collect();
@@ -100,6 +113,10 @@ class PortalCustomerShow extends Component
         }
 
         return view('livewire.portal.customer-show', [
+            'outstanding' => $outstanding,
+            'overdue' => $overdue,
+            'lastVisit' => $lastVisit,
+            'lastOrder' => $lastOrder,
             'prices' => $prices,
             'orders' => $orders,
             'invoices' => $invoices,

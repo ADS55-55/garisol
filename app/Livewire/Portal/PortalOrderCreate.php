@@ -2,7 +2,9 @@
 
 namespace App\Livewire\Portal;
 
+use App\Models\Customer;
 use App\Services\CreditService;
+use App\Services\OrderHoldReasons;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 
@@ -42,6 +44,17 @@ class PortalOrderCreate extends \App\Livewire\Ops\OrdersCreatePage
             (new \App\Http\Requests\Ops\StoreSalesOrderRequest)->rules()
         )->validate();
 
+        $customer = Customer::query()->findOrFail($this->customerId);
+        $orderTotal = collect($this->lines)->sum(function ($line) {
+            $taxable = (float) ($line['qty'] ?? 0) * (float) ($line['rate'] ?? 0);
+
+            return round($taxable + ($taxable * (float) ($line['gst_rate_pct'] ?? 0) / 100), 2);
+        });
+        $blocks = app(OrderHoldReasons::class)->reasons($customer, (float) $orderTotal);
+        if ($blocks !== []) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['customer_id' => $blocks]);
+        }
+
         try {
             $order = $orders->place($validated, auth()->user());
         } catch (\InvalidArgumentException $e) {
@@ -57,7 +70,11 @@ class PortalOrderCreate extends \App\Livewire\Ops\OrdersCreatePage
 
     public function render(CreditService $credit)
     {
-        return view('livewire.portal.order-create-page', $this->createViewData($credit))
+        $data = $this->createViewData($credit);
+        $customer = $this->customerId ? Customer::query()->find($this->customerId) : null;
+        $data['blocks'] = $customer ? app(OrderHoldReasons::class)->reasons($customer, (float) $data['orderTotal']) : [];
+
+        return view('livewire.portal.order-create-page', $data)
             ->layout('layouts.portal')
             ->layoutData(['title' => 'New Order']);
     }

@@ -5,6 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', $title ?? 'Portal') · GARRISOL</title>
+    <script>
+        (function () {
+            var t = localStorage.getItem('garrisol-theme');
+            if (t !== 'light' && t !== 'dark') t = 'dark';
+            document.documentElement.setAttribute('data-theme', t);
+        })();
+    </script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
@@ -26,23 +33,27 @@
 
 <div
     x-data="{
-        theme: localStorage.getItem('garrisol-theme') || 'dark',
+        theme: document.documentElement.getAttribute('data-theme') || 'dark',
         toggleTheme() {
             this.theme = this.theme === 'dark' ? 'light' : 'dark';
             localStorage.setItem('garrisol-theme', this.theme);
+            document.documentElement.setAttribute('data-theme', this.theme);
+            window.dispatchEvent(new Event('garrisol-theme'));
             $nextTick(() => window.refreshIcons && window.refreshIcons());
         }
     }"
-    x-bind:data-theme="theme"
     class="portal-shell"
     x-init="$nextTick(() => window.refreshIcons && window.refreshIcons())"
 >
     <aside class="portal-sidebar">
-        <div class="gr-brand" style="padding:18px 16px">
+        <div class="gr-brand">
             <span class="gr-logo">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 2 21 7v10l-9 5-9-5V7l9-5Z" stroke="currentColor" stroke-width="1.6" fill="rgba(31,122,76,.15)"/><path d="m12 7 4.5 2.5v5L12 17l-4.5-2.5v-5L12 7Z" fill="#1f7a4c"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 20.5 8v8L12 21 3.5 16V8L12 3Z" stroke="#111" stroke-width="1.6"/><path d="m12 8 3.8 2.1v4.2L12 16.4 8.2 14.3v-4.2L12 8Z" fill="#111"/></svg>
             </span>
-            GARRISOL
+            <span class="gr-brand-copy">
+                <b>GARRISOL</b>
+                <small>Field portal</small>
+            </span>
         </div>
         <nav class="portal-side-nav">
             @foreach ($tabs as $tab)
@@ -60,7 +71,7 @@
                 <span>Notifications</span>
             </a>
         </nav>
-        <div class="gr-user" style="margin-top:auto;border-top:1px solid var(--border)">
+        <div class="gr-user" style="margin-top:auto">
             <span class="gr-avatar">{{ strtoupper(substr($user->name, 0, 2)) }}</span>
             <div style="min-width:0;flex:1">
                 <div style="font-size:13px;font-weight:600">{{ $user->name }}</div>
@@ -80,7 +91,7 @@
             </div>
             <div class="gr-row" style="gap:6px">
                 <a href="{{ route('portal.notifications') }}" class="gr-icon-btn" title="Notifications"><i data-lucide="bell"></i></a>
-                <button type="button" class="gr-icon-btn" x-on:click="toggleTheme()"><i data-lucide="sun" x-show="theme==='dark'"></i><i data-lucide="moon" x-show="theme==='light'"></i></button>
+                <button type="button" class="gr-icon-btn" x-on:click="toggleTheme()" title="Toggle theme"><i data-lucide="sun" x-show="theme==='dark'"></i><i data-lucide="moon" x-show="theme==='light'" x-cloak></i></button>
             </div>
         </header>
 

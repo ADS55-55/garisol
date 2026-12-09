@@ -112,6 +112,7 @@ class UsersPage extends Component
             UserType::AGENT->value => 'Sales Agent',
             UserType::INVENTORY->value => 'Inventory',
             UserType::ACCOUNTS->value => 'Accounts',
+            UserType::HR->value => 'HR',
         ];
     }
 

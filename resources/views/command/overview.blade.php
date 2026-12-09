@@ -35,7 +35,7 @@
             <div class="gr-card">
                 <div class="gr-between" style="margin-bottom:12px">
                     <div class="gr-kpi-label">Action inbox · Overdue</div>
-                    <a href="{{ route('ops.accounts.receivables') }}" class="gr-btn" style="height:28px">Receivables</a>
+                    <a href="{{ route('accounts.receivables') }}" class="gr-btn" style="height:28px">Receivables</a>
                 </div>
                 @forelse ($overdueInbox as $item)
                     <div class="gr-between" style="font-size:12px;margin-bottom:8px;gap:8px">

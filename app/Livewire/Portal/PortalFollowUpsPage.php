@@ -3,6 +3,7 @@
 namespace App\Livewire\Portal;
 
 use App\Enums\FollowUpType;
+use App\Models\PaymentCommitment;
 use App\Models\Visit;
 use App\Services\VisitService;
 use App\Support\Navigation;
@@ -58,6 +59,9 @@ class PortalFollowUpsPage extends Component
             'rows' => $rows,
             'today' => $today,
             'counts' => $counts,
+            'commitments' => $this->type === '' || $this->type === 'BILLING'
+                ? PaymentCommitment::query()->where('user_id', $user->id)->with('customer')->orderBy('follow_up_on')->limit(12)->get()
+                : collect(),
             'typeOptions' => [
                 ['value' => '', 'label' => 'All'],
                 ['value' => FollowUpType::VISIT->value, 'label' => 'Visit'],

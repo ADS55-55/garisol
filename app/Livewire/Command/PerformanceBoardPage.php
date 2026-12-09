@@ -40,7 +40,9 @@ class PerformanceBoardPage extends Component
     public function render(PerformanceService $performance)
     {
         $on = Carbon::create($this->year, $this->month, 1);
-        $cards = $performance->leaderboard($on, includeAgents: false);
+        $cards = collect($performance->leaderboard($on, includeAgents: true))
+            ->sortByDesc('booked_actual')
+            ->values();
 
         return view('livewire.command.performance-board-page', [
             'cards' => $cards,
