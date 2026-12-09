@@ -150,6 +150,8 @@ trait CreatesGarrisolWorld
 
     protected function makeInvoiceFromOrder(SalesOrder $order, StockBatch $batch, User $by, float $grandTotal): \App\Models\Invoice
     {
+        $invoice = $this->coverOrderWithInvoice($order, $grandTotal);
+
         $dispatch = app(\App\Services\DispatchService::class)->create($order, [
             'dispatch_date' => now()->toDateString(),
             'lines' => [[
@@ -159,14 +161,22 @@ trait CreatesGarrisolWorld
             ]],
         ], $by);
 
+        $invoice->update(['dispatch_id' => $dispatch->id]);
+
+        return $invoice->fresh();
+    }
+
+    protected function coverOrderWithInvoice(SalesOrder $order, ?float $grandTotal = null): \App\Models\Invoice
+    {
+        $line = $order->lines->first();
+        $grandTotal ??= (float) $order->grand_total;
         $taxable = round($grandTotal / 1.18, 2);
         $gst = round($grandTotal - $taxable, 2);
 
-        return \App\Models\Invoice::withoutEvents(fn () => \App\Models\Invoice::create([
+        $invoice = \App\Models\Invoice::withoutEvents(fn () => \App\Models\Invoice::create([
             'invoice_number' => app(NumberSeriesService::class)->next('INVOICE'),
             'type' => \App\Enums\InvoiceType::TAX_B2B,
             'so_id' => $order->id,
-            'dispatch_id' => $dispatch->id,
             'customer_id' => $order->customer_id,
             'invoice_date' => now()->toDateString(),
             'due_date' => now()->addDays(30)->toDateString(),
@@ -179,5 +189,23 @@ trait CreatesGarrisolWorld
             'amount_in_words' => 'Test',
             'status' => \App\Enums\InvoiceStatus::UNPAID,
         ]));
+
+        \App\Models\InvoiceLine::create([
+            'invoice_id' => $invoice->id,
+            'so_line_id' => $line->id,
+            'product_id' => $line->product_id,
+            'hsn_code' => '9988',
+            'qty' => (float) $line->qty,
+            'uom' => $line->uom,
+            'rate' => (float) $line->rate,
+            'taxable' => $taxable,
+            'gst_rate_pct' => 18,
+            'cgst' => round($gst / 2, 2),
+            'sgst' => round($gst / 2, 2),
+            'igst' => 0,
+            'line_total' => $grandTotal,
+        ]);
+
+        return $invoice;
     }
 }

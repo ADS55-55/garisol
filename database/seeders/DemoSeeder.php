@@ -35,6 +35,7 @@ use App\Models\User;
 use App\Models\Visit;
 use App\Models\Warehouse;
 use App\Services\NumberSeriesService;
+use App\Services\OrderService;
 use App\Services\StockService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -478,6 +479,22 @@ class DemoSeeder extends Seeder
             $owner = $customer->owner;
             $product = $products[$i % $products->count()];
             $product2 = $products[($i + 3) % $products->count()];
+
+            if ($status === SalesOrderStatus::PENDING_APPROVAL) {
+                $order = app(OrderService::class)->place([
+                    'customer_id' => $customer->id,
+                    'order_date' => now()->subDays(2)->toDateString(),
+                    'remarks' => 'Demo SO #'.($i + 1).' — pending approval',
+                    'lines' => [[
+                        'product_id' => $product->id,
+                        'qty' => 10,
+                        'rate' => round(max(0.01, (float) $product->floor_price - 1), 2),
+                    ]],
+                ], $owner);
+                $orders->push($order);
+
+                continue;
+            }
 
             $qty1 = 50 + ($i * 5);
             $qty2 = 20 + $i;

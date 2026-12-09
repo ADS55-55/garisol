@@ -15,7 +15,7 @@ class InvoicePolicy
 
     public function view(User $user, Invoice $invoice): bool
     {
-        return $user->can('invoices.view') && $this->ownsOrPrivileged($user, $invoice);
+        return $user->can('invoices.view') && $this->canSeeRecord($user, optional($invoice->customer)->owner_id);
     }
 
     public function create(User $user): bool
@@ -35,12 +35,12 @@ class InvoicePolicy
         return false;
     }
 
-    private function ownsOrPrivileged(User $user, Invoice $invoice): bool
+    private function canSeeRecord(User $user, ?int $ownerId): bool
     {
-        if (in_array($user->user_type, [UserType::SALES_HEAD, UserType::ACCOUNTS], true)) {
+        if (! in_array($user->user_type, [UserType::AGENT, UserType::IN_HOUSE_SALES], true)) {
             return true;
         }
 
-        return (int) optional($invoice->customer)->owner_id === (int) $user->id;
+        return $ownerId !== null && (int) $ownerId === (int) $user->id;
     }
 }

@@ -65,7 +65,7 @@ class DispatchCreatePage extends Component
         $this->lines = [];
 
         foreach ($this->order->lines as $soLine) {
-            $remaining = $dispatch->remainingQty($soLine);
+            $remaining = $dispatch->dispatchableQty($soLine);
             if ($remaining <= 0.0001) {
                 continue;
             }

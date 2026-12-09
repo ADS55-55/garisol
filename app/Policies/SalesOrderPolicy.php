@@ -15,7 +15,7 @@ class SalesOrderPolicy
 
     public function view(User $user, SalesOrder $salesOrder): bool
     {
-        return $user->can('orders.view') && $this->ownsOrPrivileged($user, $salesOrder->owner_id, includeAccounts: true);
+        return $user->can('orders.view') && $this->canSeeRecord($user, $salesOrder->owner_id);
     }
 
     public function create(User $user): bool
@@ -31,6 +31,15 @@ class SalesOrderPolicy
     public function delete(User $user, SalesOrder $salesOrder): bool
     {
         return $user->can('orders.delete') && $this->ownsOrPrivileged($user, $salesOrder->owner_id, includeAccounts: false);
+    }
+
+    private function canSeeRecord(User $user, ?int $ownerId): bool
+    {
+        if (! in_array($user->user_type, [UserType::AGENT, UserType::IN_HOUSE_SALES], true)) {
+            return true;
+        }
+
+        return $ownerId !== null && (int) $ownerId === (int) $user->id;
     }
 
     private function ownsOrPrivileged(User $user, ?int $ownerId, bool $includeAccounts): bool

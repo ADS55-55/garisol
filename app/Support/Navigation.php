@@ -118,7 +118,7 @@ class Navigation
                 ]],
                 ['label' => 'Dispatch', 'items' => [
                     ['label' => 'Dispatch Queue', 'route' => 'ops.dispatch', 'icon' => 'truck', 'permission' => 'dispatch.view', 'active' => ['ops.dispatch', 'ops.dispatch.create', 'ops.dispatch.challan'], 'unless' => ['create']],
-                    ['label' => 'Create Dispatch', 'route' => 'ops.dispatch', 'icon' => 'package-plus', 'permission' => 'dispatch.view', 'params' => ['create' => 1], 'active' => 'ops.dispatch'],
+                    ['label' => 'Create Dispatch', 'route' => 'ops.dispatch', 'icon' => 'package-plus', 'permission' => 'dispatch.create', 'params' => ['create' => 1], 'active' => 'ops.dispatch'],
                     ['label' => 'Dispatch History', 'route' => 'ops.dispatch-history', 'icon' => 'history', 'permission' => 'dispatch.view'],
                     ['label' => 'Deliveries', 'route' => 'ops.deliveries', 'icon' => 'map-pin', 'permission' => 'dispatch.view'],
                 ]],
@@ -304,12 +304,14 @@ class Navigation
         }
 
         return match ($user->user_type) {
-            UserType::ADMIN => 'command.overview',
+            UserType::ADMIN, UserType::MANAGEMENT => 'command.overview',
             UserType::SALES_HEAD => 'crm.customers',
             UserType::INVENTORY => 'inv.stock',
             UserType::ACCOUNTS => 'accounts.receivables',
             UserType::HR => 'hr.dashboard',
             UserType::EMPLOYEE => 'me.home',
+            UserType::INVOICING => 'ops.invoicing',
+            UserType::DISPATCH => 'ops.dispatch',
             default => $user->hasRole('HR') ? 'hr.dashboard' : 'command.overview',
         };
     }

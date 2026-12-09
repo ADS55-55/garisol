@@ -108,7 +108,12 @@ class SimpleXlsx
             foreach (array_values($row) as $cIndex => $value) {
                 $ref = self::columnName($cIndex).($rIndex + 1);
                 $text = htmlspecialchars((string) ($value ?? ''), ENT_XML1 | ENT_QUOTES, 'UTF-8');
-                $cells .= '<c r="'.$ref.'" t="inlineStr"><is><t>'.$text.'</t></is></c>';
+                $numeric = $rIndex > 0 && (is_int($value) || is_float($value) || (is_string($value) && $value !== '' && is_numeric($value) && ! preg_match('/^0\d/', $value)));
+                if ($numeric) {
+                    $cells .= '<c r="'.$ref.'"><v>'.$value.'</v></c>';
+                } else {
+                    $cells .= '<c r="'.$ref.'" t="inlineStr"><is><t>'.$text.'</t></is></c>';
+                }
             }
             $sheetRows .= '<row r="'.($rIndex + 1).'">'.$cells.'</row>';
         }

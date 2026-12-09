@@ -20,6 +20,7 @@ class DeliveryChallanController
             'salesOrder.owner',
             'lines.batch.location.warehouse',
             'lines.salesOrderLine.product',
+            'lines.invoice',
             'invoices',
         ]);
 

@@ -2,7 +2,7 @@
     <div class="gr-between" style="align-items:flex-start;margin-bottom:8px">
         <div>
             <h1 class="gr-heading">Dispatch Queue</h1>
-            <p class="gr-subheading">APPROVED / PARTIALLY_DISPATCHED orders with remaining quantities. Shortfalls stay as backorder.</p>
+            <p class="gr-subheading">Orders with invoiced quantity that has not been dispatched yet.</p>
         </div>
     </div>
 
@@ -65,6 +65,11 @@
                                             <strong>{{ $row['so_line']->product?->item_code }}</strong>
                                             rem {{ rtrim(rtrim(number_format($row['remaining'], 3, '.', ''), '0'), '.') }}
                                             · stock {{ rtrim(rtrim(number_format($row['available'], 3, '.', ''), '0'), '.') }}
+                                            @if ($row['invoice'] && auth()->user()?->can('invoices.view'))
+                                                · <a href="{{ route('ops.invoices.show', $row['invoice']) }}">{{ $row['invoice']->invoice_number }}</a>
+                                            @elseif ($row['invoice'])
+                                                · {{ $row['invoice']->invoice_number }}
+                                            @endif
                                             @if ($row['backorder'] > 0)
                                                 · <span class="gr-negative">BO {{ rtrim(rtrim(number_format($row['backorder'], 3, '.', ''), '0'), '.') }}</span>
                                             @endif

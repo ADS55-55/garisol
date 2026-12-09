@@ -32,12 +32,12 @@ class GlobalSearch extends Component
                     $hits[] = ['kind' => 'Customer', 'label' => $row->name, 'hint' => $row->customer_code, 'url' => route('crm.customers.show', $row)];
                 }
             }
-            if ($user->can('visits.view') || $user->can('customers.view')) {
+            if ($user->can('customers.view')) {
                 foreach (Lead::query()->when($own, fn ($q) => $q->where('met_by_id', $user->id))->where('company_name', 'like', $like)->limit(5)->get() as $row) {
                     $hits[] = ['kind' => 'Lead', 'label' => $row->company_name, 'hint' => $row->city, 'url' => route('crm.leads')];
                 }
             }
-            if ($user->can('orders.view') || $user->can('inventory.view') || $user->can('masters.view')) {
+            if ($user->can('inventory.view')) {
                 foreach (Product::query()->where(fn ($q) => $q->where('name', 'like', $like)->orWhere('item_code', 'like', $like))->limit(5)->get() as $row) {
                     $hits[] = ['kind' => 'Product', 'label' => $row->name, 'hint' => $row->item_code, 'url' => route('inv.stock', ['q' => $row->item_code])];
                 }

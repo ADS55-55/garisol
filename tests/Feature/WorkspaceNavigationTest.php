@@ -24,6 +24,9 @@ class WorkspaceNavigationTest extends TestCase
         $this->assertLanding('inventory@garrisol.in', 'inv.stock', ['OPS', 'INV', 'CTRL'], ['CMD', 'ACCTS', 'HR', 'RPT']);
         $this->assertLanding('accounts@garrisol.in', 'accounts.receivables', ['CMD', 'CRM', 'OPS', 'ACCTS', 'RPT'], ['INV', 'HR']);
         $this->assertLanding('hr@garrisol.in', 'hr.dashboard', ['HR', 'RPT'], ['CMD', 'CRM', 'OPS', 'INV', 'ACCTS', 'CTRL']);
+        $this->assertLanding('management@garrisol.in', 'command.overview', ['CMD', 'CRM', 'OPS', 'ACCTS', 'RPT', 'CTRL'], ['INV', 'HR']);
+        $this->assertLanding('invoicing@garrisol.in', 'ops.invoicing', ['CRM', 'OPS'], ['CMD', 'INV', 'ACCTS', 'HR', 'RPT', 'CTRL']);
+        $this->assertLanding('dispatch@garrisol.in', 'ops.dispatch', ['OPS', 'INV'], ['CMD', 'CRM', 'ACCTS', 'HR', 'RPT', 'CTRL']);
 
         $agent = User::where('email', 'agent@garrisol.in')->firstOrFail();
         $this->actingAs($agent)

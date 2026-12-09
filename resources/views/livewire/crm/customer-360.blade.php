@@ -472,7 +472,13 @@
                     @forelse ($invoices as $invoice)
                         @php $pct = $invoice->paymentProgressPct(); @endphp
                         <tr>
-                            <td class="gr-mono"><a href="{{ route('ops.invoices.show', $invoice) }}" style="color:var(--green-light)">{{ $invoice->invoice_number }}</a></td>
+                            <td class="gr-mono">
+                                @if (auth()->user()?->can('invoices.view'))
+                                    <a href="{{ route('ops.invoices.show', $invoice) }}" style="color:var(--green-light)">{{ $invoice->invoice_number }}</a>
+                                @else
+                                    {{ $invoice->invoice_number }}
+                                @endif
+                            </td>
                             <td>{{ $invoice->invoice_date?->format('d M Y') }}</td>
                             <td class="gr-mono {{ $invoice->is_overdue ? 'gr-negative' : '' }}">{{ $invoice->due_date?->format('d M Y') }}</td>
                             <td class="gr-mono">{{ format_inr($invoice->grand_total) }}</td>

@@ -64,6 +64,17 @@ class HardeningSuiteTest extends TestCase
             $order->approvalRequests()->where('type', 'PRICE_VARIANCE')->exists()
             || $order->approvalRequests()->get()->contains(fn ($r) => $r->type->value === 'PRICE_VARIANCE')
         );
+
+        $approval = $order->approvalRequests()->first();
+        $head = $this->makeUser(UserType::SALES_HEAD, 'head-pv@test.in');
+        $this->actingAs($head)
+            ->get(route('command.approvals.show', $approval))
+            ->assertOk()
+            ->assertSee('Price variance')
+            ->assertSee('Floor')
+            ->assertSee('Approve the price below floor')
+            ->assertSee('Overdue 0 days')
+            ->assertDontSee('create the customer');
     }
 
     public function test_order_over_credit_limit_requires_credit_breach_approval(): void
@@ -170,6 +181,8 @@ class HardeningSuiteTest extends TestCase
 
         $orderA = $this->makeApprovedOrder($owner, $customer, $product, 10, 100);
         $orderB = $this->makeApprovedOrder($owner, $customer, $product, 10, 100);
+        $this->coverOrderWithInvoice($orderA);
+        $this->coverOrderWithInvoice($orderB);
 
         $dispatch = app(DispatchService::class);
         $payload = fn (SalesOrder $order) => [
@@ -203,6 +216,31 @@ class HardeningSuiteTest extends TestCase
 
         $this->assertTrue($failed, 'Second dispatch should not oversell the batch');
         $this->assertEqualsWithDelta(0.0, (float) $batch->fresh()->qty_available, 0.001);
+    }
+
+    public function test_dispatch_cannot_exceed_invoiced_quantity(): void
+    {
+        $this->seedFoundation();
+        $inventory = $this->makeUser(UserType::INVENTORY, 'inv-cap@test.in');
+        $owner = $this->makeUser(UserType::IN_HOUSE_SALES, 'own-cap@test.in');
+        $customer = $this->makeCustomer($owner);
+        $product = $this->makeProduct();
+        $batch = $this->makeBatch($product, 20, $inventory);
+        $order = $this->makeApprovedOrder($owner, $customer, $product, 10, 100);
+        $invoice = $this->coverOrderWithInvoice($order);
+        $invoice->lines()->update(['qty' => 4]);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('exceeds invoiced');
+
+        app(DispatchService::class)->create($order, [
+            'dispatch_date' => now()->toDateString(),
+            'lines' => [[
+                'so_line_id' => $order->lines->first()->id,
+                'batch_id' => $batch->id,
+                'qty' => 5,
+            ]],
+        ], $inventory);
     }
 
     public function test_negative_qty_and_zero_rate_rejected_by_form_request(): void

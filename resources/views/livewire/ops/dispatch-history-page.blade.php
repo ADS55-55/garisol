@@ -26,7 +26,18 @@
                         <td>{{ $row->dispatch_number }} <a href="{{ route('ops.dispatch.gate-pass', $row) }}" target="_blank">Gate pass</a></td>
                         <td>{{ $row->dispatch_date?->format('d M Y') }}</td>
                         <td>{{ $row->salesOrder?->customer?->name }}</td>
-                        <td>{{ $row->invoices->pluck('invoice_number')->join(', ') ?: '—' }}</td>
+                        <td>
+                            @php $linked = $row->lines->pluck('invoice')->filter()->unique('id'); @endphp
+                            @forelse ($linked as $invoice)
+                                @can('invoices.view')
+                                    <a href="{{ route('ops.invoices.show', $invoice) }}">{{ $invoice->invoice_number }}</a>@if (! $loop->last), @endif
+                                @else
+                                    {{ $invoice->invoice_number }}@if (! $loop->last), @endif
+                                @endcan
+                            @empty
+                                —
+                            @endforelse
+                        </td>
                         <td>{{ $row->vehicle_no ?: '—' }}</td>
                         <td>{{ $row->delivery_status?->value ? str_replace('_', ' ', $row->delivery_status->value) : $row->status->value }}</td>
                     </tr>

@@ -42,7 +42,7 @@ class DispatchHistoryPage extends Component
     public function render()
     {
         $rows = Dispatch::query()
-            ->with(['salesOrder.customer', 'invoices', 'lines.batch', 'assignee'])
+            ->with(['salesOrder.customer', 'invoices', 'lines.invoice', 'lines.batch', 'assignee'])
             ->where('status', '!=', DispatchStatus::DRAFT)
             ->when($this->customer !== '', fn ($q) => $q->whereHas('salesOrder.customer', fn ($c) => $c->where('name', 'like', '%'.$this->customer.'%')))
             ->when($this->invoice !== '', fn ($q) => $q->whereHas('invoices', fn ($i) => $i->where('invoice_number', 'like', '%'.$this->invoice.'%')))

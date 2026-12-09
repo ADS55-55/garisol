@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Dispatch;
 use App\Models\User;
+use App\Enums\UserType;
 
 class DispatchPolicy
 {
@@ -18,7 +19,7 @@ class DispatchPolicy
             return false;
         }
 
-        if ($user->can('dispatch.create')) {
+        if (! in_array($user->user_type, [UserType::AGENT, UserType::IN_HOUSE_SALES], true)) {
             return true;
         }
 

@@ -63,11 +63,9 @@ class CreditService
             ->orderBy('due_date')
             ->value('due_date');
 
-        $overdueDays = $oldestDue
-            ? (int) now()->startOfDay()->diffInDays(\Illuminate\Support\Carbon::parse($oldestDue)->startOfDay(), false) * -1
-            : 0;
+        $overdueDays = 0;
         if ($oldestDue) {
-            $overdueDays = (int) \Illuminate\Support\Carbon::parse($oldestDue)->startOfDay()->diffInDays(now()->startOfDay());
+            $overdueDays = abs((int) \Illuminate\Support\Carbon::parse($oldestDue)->startOfDay()->diffInDays(now()->startOfDay()));
         }
 
         return [

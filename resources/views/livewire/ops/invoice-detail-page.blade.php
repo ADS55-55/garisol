@@ -109,7 +109,10 @@
                 <div class="gr-card" style="border-color:rgba(217,146,43,.35)">
                     <div class="gr-kpi-label">Cancellation</div>
                     <p class="gr-muted" style="font-size:12px;margin-top:8px">
-                        Invoices are never edited or deleted. Cancel requires a full-value credit note through approval — available when Credit / Debit Notes ships.
+                        Invoices are never edited or deleted. A full-value credit note, approved in Accounts, is how an invoice is cancelled.
+                        @can('accounts.view')
+                            <a href="{{ route('accounts.notes', ['type' => 'credit']) }}">Open credit notes</a>
+                        @endcan
                     </p>
                 </div>
             @endif

@@ -14,20 +14,20 @@
             <h3>By grade</h3>
             @php $gradeMax = max(1, collect($glance['grades'])->max('count')); @endphp
             @foreach ($glance['grades'] as $grade)
-                <x-cmd-bar :label="'Grade '.$grade['code']" :value="$grade['count']" :max="$gradeMax" :text="(string) $grade['count']" :href="route('crm.customers')" />
+                <x-cmd-bar :label="'Grade '.$grade['code']" :value="$grade['count']" :max="$gradeMax" :text="(string) $grade['count']" :href="gated_route('customers.view', 'crm.customers')" />
             @endforeach
         </div>
         <div class="gr-card">
             <h3>By status</h3>
             @php $statusMax = max(1, max($glance['statuses'])); @endphp
             @foreach ($glance['statuses'] as $label => $count)
-                <x-cmd-bar :label="$label" :value="$count" :max="$statusMax" :text="(string) $count" :href="route('crm.customers')" />
+                <x-cmd-bar :label="$label" :value="$count" :max="$statusMax" :text="(string) $count" :href="gated_route('customers.view', 'crm.customers')" />
             @endforeach
         </div>
         <div class="gr-card">
             <h3>New vs repeat billing</h3>
             @php $billMax = max(1, $glance['new_billed'], $glance['repeat_billed']); @endphp
-            <x-cmd-bar label="New customers" :value="$glance['new_billed']" :max="$billMax" :href="route('crm.customers')" />
+            <x-cmd-bar label="New customers" :value="$glance['new_billed']" :max="$billMax" :href="gated_route('customers.view', 'crm.customers')" />
             <x-cmd-bar label="Repeat customers" :value="$glance['repeat_billed']" :max="$billMax" :href="gated_route('invoices.view', 'ops.invoices')" />
         </div>
     </div>
@@ -37,7 +37,7 @@
             <h3>Top customers by billing</h3>
             @php $topMax = max(1, collect($glance['top'])->max('billed')); @endphp
             @forelse ($glance['top'] as $row)
-                <x-cmd-bar :label="$row['name']" :value="$row['billed']" :max="$topMax" :href="route('crm.customers.show', $row['customer_id'])" />
+                <x-cmd-bar :label="$row['name']" :value="$row['billed']" :max="$topMax" :href="gated_route('customers.view', 'crm.customers.show', ['customer' => $row['customer_id']])" />
             @empty
                 <p class="gr-quiet">No invoices in this period.</p>
             @endforelse
@@ -49,7 +49,13 @@
                 <tbody>
                     @forelse ($glance['dormant'] as $row)
                         <tr>
-                            <td><a href="{{ route('crm.customers.show', $row['id']) }}"><b>{{ $row['name'] }}</b></a></td>
+                            <td>
+                                @if (auth()->user()?->can('customers.view'))
+                                    <a href="{{ route('crm.customers.show', $row['id']) }}"><b>{{ $row['name'] }}</b></a>
+                                @else
+                                    <b>{{ $row['name'] }}</b>
+                                @endif
+                            </td>
                             <td>{{ $row['last_invoice'] ? \Illuminate\Support\Carbon::parse($row['last_invoice'])->format('d M Y') : 'Never' }}</td>
                             <td>{{ $row['owner'] ?? '—' }}</td>
                         </tr>

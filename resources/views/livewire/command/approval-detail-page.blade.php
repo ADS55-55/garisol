@@ -1,5 +1,5 @@
 @php
-    $company = $payload['name'] ?? 'New customer';
+    $company = $headline;
     $bank = is_array($payload['bank_details'] ?? null) ? $payload['bank_details'] : [];
     $statusLabel = str_replace('_', ' ', $approval->status->value);
     $display = fn ($value) => filled($value) ? $value : '—';
@@ -34,13 +34,14 @@
     <div class="gr-grid-3" style="margin:12px 0">
         <div class="gr-card">
             <h3>Requested vs standard</h3>
-            @foreach ($payload as $key => $value)
-                @continue(is_array($value))
-                <div class="gr-between" style="padding:4px 0">
-                    <span>{{ str_replace('_', ' ', $key) }}</span>
-                    <span><b>{{ $display($value) }}</b> <span class="gr-quiet">{{ $display($standard[$key] ?? $context[$key] ?? null) }}</span></span>
+            @forelse ($rows as $row)
+                <div class="gr-between" style="padding:4px 0;gap:12px">
+                    <span>{{ $row['label'] }}</span>
+                    <span><b>{{ $row['requested'] }}</b> <span class="gr-quiet">{{ $row['standard'] }}</span></span>
                 </div>
-            @endforeach
+            @empty
+                <p class="gr-muted">No comparison values on this request.</p>
+            @endforelse
         </div>
         @if ($risk)
             <div class="gr-card">
@@ -192,23 +193,15 @@
             @else
                 <section class="apd-card">
                     <h2 class="apd-card-title">Request details</h2>
-                    <p class="apd-muted" style="margin-bottom:14px">Structured layout for this approval type will be added next. Showing a clean summary for now.</p>
                     <div class="apd-grid">
-                        @foreach ($payload as $key => $value)
-                            @if ($key === 'bank_details' && is_array($value))
-                                @foreach ($value as $bankKey => $bankValue)
-                                    <div class="apd-field">
-                                        <span class="apd-label">{{ str_replace('_', ' ', ucfirst($bankKey)) }}</span>
-                                        <span class="apd-value">{{ $display($bankValue) }}</span>
-                                    </div>
-                                @endforeach
-                            @elseif (! is_array($value))
-                                <div class="apd-field">
-                                    <span class="apd-label">{{ str_replace('_', ' ', ucfirst($key)) }}</span>
-                                    <span class="apd-value">{{ $display($value) }}</span>
-                                </div>
-                            @endif
-                        @endforeach
+                        @forelse ($rows as $row)
+                            <div class="apd-field">
+                                <span class="apd-label">{{ $row['label'] }}</span>
+                                <span class="apd-value">{{ $row['requested'] }}</span>
+                            </div>
+                        @empty
+                            <p class="apd-muted">No extra detail on this request.</p>
+                        @endforelse
                     </div>
                 </section>
             @endif
@@ -234,7 +227,7 @@
             <aside class="apd-actions">
                 <div class="apd-actions-card">
                     <h2 class="apd-card-title">Decision</h2>
-                    <p class="apd-muted" style="margin-bottom:12px">Approve to create the customer, or reject / send back with a note.</p>
+                    <p class="apd-muted" style="margin-bottom:12px">{{ $decisionCopy }}</p>
 
                     <div style="margin-bottom:12px">
                         <label class="gr-label">Note</label>
@@ -246,9 +239,9 @@
                         <div class="apd-modify">
                             <div class="apd-label" style="margin-bottom:10px">Modifications</div>
                             @foreach ($modifications as $key => $value)
-                                @if (is_scalar($value) || is_null($value))
+                                @if ((is_scalar($value) || is_null($value)) && ! str_starts_with((string) $key, 'line_rate_'))
                                     <div style="margin-bottom:8px">
-                                        <label class="gr-label">{{ str_replace('_', ' ', ucfirst($key)) }}</label>
+                                        <label class="gr-label">{{ $key === 'intra_state' ? 'Supply' : str_replace('_', ' ', ucfirst($key)) }}</label>
                                         <input class="gr-input sm" wire:model="modifications.{{ $key }}">
                                     </div>
                                 @endif

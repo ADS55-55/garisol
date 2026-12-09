@@ -121,7 +121,7 @@ class ApprovalDetailPage extends Component
             $overdue = $customer->invoices()->where('status', '!=', \App\Enums\InvoiceStatus::CANCELLED)->whereDate('due_date', '<', now()->toDateString())->get();
             $risk = [
                 'outstanding' => $receivables->customerOutstanding($customer),
-                'overdue_days' => (int) ($overdue->max(fn ($invoice) => now()->diffInDays($invoice->due_date)) ?? 0),
+                'overdue_days' => max(0, (int) ($overdue->isEmpty() ? 0 : $overdue->max(fn ($invoice) => abs((int) $invoice->due_date->startOfDay()->diffInDays(now()->startOfDay()))))),
                 'grade' => $customer->grade?->code,
                 'bounces' => (int) ($customer->bounced_count ?? 0),
                 'visits' => $customer->visits,
@@ -142,10 +142,117 @@ class ApprovalDetailPage extends Component
             'isPending' => in_array($this->approval->status, [ApprovalStatus::PENDING_L1, ApprovalStatus::PENDING_L2], true),
             'risk' => $risk,
             'standard' => $context,
+            'rows' => $this->comparisonRows($payload, $context),
+            'decisionCopy' => $this->decisionCopy(),
+            'headline' => $payload['name']
+                ?? $payload['customer_name']
+                ?? $context['customer_name']
+                ?? $payload['so_number']
+                ?? $this->approval->type->label(),
         ])->layoutData([
             'workspace' => $this->workspace,
             'title' => 'Approval #'.$this->approval->id,
         ]);
+    }
+
+    private function decisionCopy(): string
+    {
+        return match ($this->approval->type) {
+            ApprovalType::NEW_CUSTOMER => 'Approve to create the customer, or reject / send back with a note.',
+            ApprovalType::PRICE_VARIANCE => 'Approve the price below floor or list, or reject / send back with a note.',
+            ApprovalType::CREDIT_BREACH => 'Approve the order past the credit limit, or reject / send back with a note.',
+            ApprovalType::CREDIT_PERIOD => 'Approve the new credit period or limit, or reject / send back with a note.',
+            ApprovalType::SPECIAL_RATE => 'Approve the special rate, or reject / send back with a note.',
+            ApprovalType::CREDIT_NOTE => 'Approve the credit note, or reject / send back with a note.',
+            ApprovalType::DEBIT_NOTE => 'Approve the debit note, or reject / send back with a note.',
+            ApprovalType::STOCK_WRITEOFF => 'Approve the stock write-off, or reject / send back with a note.',
+            ApprovalType::STOCK_ADJUSTMENT => 'Approve the stock adjustment, or reject / send back with a note.',
+            ApprovalType::LEAVE => 'Approve the leave, or reject / send back with a note.',
+            ApprovalType::EXIT_ACK => 'Acknowledge the exit, or send it back with a note.',
+            default => 'Approve, or reject / send back with a note.',
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, mixed>  $context
+     * @return list<array{label:string,requested:string,standard:string}>
+     */
+    private function comparisonRows(array $payload, array $context): array
+    {
+        $money = fn ($value) => format_inr((float) ($value ?? 0));
+        $rows = [];
+
+        if ($this->approval->type === ApprovalType::PRICE_VARIANCE) {
+            foreach ($payload['violations'] ?? [] as $violation) {
+                $rows[] = [
+                    'label' => ($violation['item_code'] ?? 'Line').' rate',
+                    'requested' => $money($violation['rate'] ?? 0),
+                    'standard' => 'Floor '.$money($violation['floor_price'] ?? 0).' · List '.$money($violation['effective_price'] ?? 0),
+                ];
+            }
+        }
+
+        if ($this->approval->type === ApprovalType::CREDIT_BREACH) {
+            $rows[] = [
+                'label' => 'Projected outstanding',
+                'requested' => $money($context['projected_outstanding'] ?? $payload['grand_total'] ?? 0),
+                'standard' => 'Current limit '.$money($context['credit_limit'] ?? 0),
+            ];
+        }
+
+        if ($this->approval->type === ApprovalType::CREDIT_PERIOD) {
+            $rows[] = [
+                'label' => 'Credit limit',
+                'requested' => $money($payload['credit_limit'] ?? 0),
+                'standard' => 'Current limit '.$money($context['current_credit_limit'] ?? 0),
+            ];
+            $rows[] = [
+                'label' => 'Credit period',
+                'requested' => ($payload['credit_period_days'] ?? '—').' days',
+                'standard' => 'Current period '.($context['current_credit_period_days'] ?? '—').' days',
+            ];
+        }
+
+        if ($this->approval->type === ApprovalType::SPECIAL_RATE) {
+            $rows[] = [
+                'label' => 'Special rate',
+                'requested' => $money($payload['special_rate'] ?? 0),
+                'standard' => 'Floor '.$money($payload['floor_price'] ?? $context['floor_price'] ?? 0).' · List '.$money($payload['standard_price'] ?? $context['standard_price'] ?? 0),
+            ];
+        }
+
+        if ($rows !== []) {
+            return $rows;
+        }
+
+        $labels = [
+            'intra_state' => 'Supply',
+            'customer_name' => 'Customer',
+            'grand_total' => 'Order total',
+            'credit_limit' => 'Credit limit',
+            'credit_period_days' => 'Credit period',
+            'special_rate' => 'Special rate',
+            'standard_price' => 'List price',
+            'floor_price' => 'Floor price',
+        ];
+
+        foreach ($payload as $key => $value) {
+            if (is_array($value) || str_starts_with((string) $key, 'line_rate_')) {
+                continue;
+            }
+            $shown = $key === 'intra_state'
+                ? ($value ? 'Within state' : 'Inter-state')
+                : (is_scalar($value) ? (string) $value : '—');
+            $standard = $context[$key] ?? null;
+            $rows[] = [
+                'label' => $labels[$key] ?? ucfirst(str_replace('_', ' ', (string) $key)),
+                'requested' => $shown,
+                'standard' => is_scalar($standard) && $standard !== '' ? (string) $standard : '—',
+            ];
+        }
+
+        return $rows;
     }
 
     /**

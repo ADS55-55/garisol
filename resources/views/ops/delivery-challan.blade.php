@@ -105,6 +105,7 @@
                 <th>Batch</th>
                 <th>Qty</th>
                 <th>UoM</th>
+                <th>Invoice</th>
             </tr>
         </thead>
         <tbody>
@@ -123,6 +124,17 @@
                     </td>
                     <td class="mono">{{ rtrim(rtrim(number_format((float) $line->qty, 3, '.', ''), '0'), '.') }}</td>
                     <td>{{ $line->salesOrderLine?->uom }}</td>
+                    <td class="mono">
+                        @if ($line->invoice)
+                            @can('invoices.view')
+                                <a href="{{ route('ops.invoices.show', $line->invoice) }}">{{ $line->invoice->invoice_number }}</a>
+                            @else
+                                {{ $line->invoice->invoice_number }}
+                            @endcan
+                        @else
+                            —
+                        @endif
+                    </td>
                 </tr>
             @endforeach
         </tbody>

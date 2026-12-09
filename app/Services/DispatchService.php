@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Enums\DispatchStatus;
+use App\Enums\InvoiceStatus;
+use App\Models\InvoiceLine;
 use App\Enums\SalesOrderStatus;
 use App\Enums\StockBatchStatus;
 use App\Enums\StockMovementType;
@@ -72,9 +74,28 @@ class DispatchService
      */
     public function remainingQty(SalesOrderLine $line): float
     {
-        $dispatched = (float) $line->dispatchLines()->sum('qty');
+        return max(0, round((float) $line->qty - $this->dispatchedQty($line), 3));
+    }
 
-        return max(0, round((float) $line->qty - $dispatched, 3));
+    public function dispatchedQty(SalesOrderLine $line): float
+    {
+        return round((float) $line->dispatchLines()->sum('qty'), 3);
+    }
+
+    public function invoicedQty(SalesOrderLine $line): float
+    {
+        return round((float) InvoiceLine::query()
+            ->where('so_line_id', $line->id)
+            ->whereHas('invoice', fn ($q) => $q->where('status', '!=', InvoiceStatus::CANCELLED))
+            ->sum('qty'), 3);
+    }
+
+    /**
+     * Quantity that may still be dispatched: invoiced, and not already dispatched.
+     */
+    public function dispatchableQty(SalesOrderLine $line): float
+    {
+        return max(0, round($this->invoicedQty($line) - $this->dispatchedQty($line), 3));
     }
 
     /**
@@ -137,10 +158,10 @@ class DispatchService
                 if (! $soLine || (int) $soLine->so_id !== (int) $order->id) {
                     throw new InvalidArgumentException("SO line {$soLineId} does not belong to this order.");
                 }
-                $remaining = $this->remainingQty($soLine);
-                if ($requested > $remaining + 0.0001) {
+                $cap = $this->dispatchableQty($soLine);
+                if ($requested > $cap + 0.0001) {
                     throw new InvalidArgumentException(
-                        "Qty for {$soLine->product?->item_code} exceeds remaining {$remaining}."
+                        "Qty for {$soLine->product?->item_code} exceeds invoiced quantity still to dispatch ({$cap})."
                     );
                 }
             }
@@ -188,9 +209,16 @@ class DispatchService
                     );
                 }
 
+                $invoiceId = InvoiceLine::query()
+                    ->where('so_line_id', $soLine->id)
+                    ->whereHas('invoice', fn ($q) => $q->where('status', '!=', InvoiceStatus::CANCELLED))
+                    ->latest('id')
+                    ->value('invoice_id');
+
                 DispatchLine::create([
                     'dispatch_id' => $dispatch->id,
                     'so_line_id' => $soLine->id,
+                    'invoice_id' => $invoiceId,
                     'batch_id' => $batch->id,
                     'qty' => $qty,
                 ]);
@@ -297,8 +325,15 @@ class DispatchService
                 SalesOrderStatus::APPROVED,
                 SalesOrderStatus::PARTIALLY_DISPATCHED,
                 SalesOrderStatus::INVOICED,
+                SalesOrderStatus::DISPATCHED,
             ])
             ->whereDate('order_date', '<=', now()->toDateString())
+            ->whereHas('lines', function ($query) {
+                $query->whereRaw(
+                    '(SELECT COALESCE(SUM(il.qty), 0) FROM invoice_lines il INNER JOIN invoices i ON i.id = il.invoice_id AND i.deleted_at IS NULL WHERE il.so_line_id = sales_order_lines.id AND il.deleted_at IS NULL AND i.status != ?) > (SELECT COALESCE(SUM(dl.qty), 0) FROM dispatch_lines dl WHERE dl.so_line_id = sales_order_lines.id AND dl.deleted_at IS NULL)',
+                    [InvoiceStatus::CANCELLED->value]
+                );
+            })
             ->with(['customer', 'owner', 'lines.product', 'lines.dispatchLines']);
     }
 
@@ -312,7 +347,7 @@ class DispatchService
         $backorderTotal = 0.0;
 
         foreach ($order->lines as $line) {
-            $remaining = $this->remainingQty($line);
+            $remaining = $this->dispatchableQty($line);
             if ($remaining <= 0.0001) {
                 continue;
             }
@@ -325,6 +360,11 @@ class DispatchService
                 'remaining' => $remaining,
                 'available' => $available,
                 'backorder' => $backorder,
+                'invoice' => \App\Models\Invoice::query()
+                    ->where('status', '!=', InvoiceStatus::CANCELLED)
+                    ->whereHas('lines', fn ($q) => $q->where('so_line_id', $line->id))
+                    ->latest('id')
+                    ->first(['id', 'invoice_number']),
             ]);
         }
 

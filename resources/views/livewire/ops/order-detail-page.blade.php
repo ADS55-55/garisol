@@ -29,7 +29,7 @@
     @endif
     @error('status') <div class="gr-flash" style="border-color:rgba(220,90,90,.45)">{{ $message }}</div> @enderror
 
-    @if ($needsDecision)
+    @if ($needsDecision && auth()->user()?->can('approvals.view'))
         <div class="sod-decision">
             <div>
                 <div class="po-card-label" style="margin:0 0 4px">Needs confirmation</div>
@@ -155,14 +155,18 @@
                 <div class="gr-between" style="margin-bottom:10px">
                     <div class="po-card-label" style="margin:0">Dispatches</div>
                     @can('create', App\Models\Dispatch::class)
-                        @if (in_array($order->status, [\App\Enums\SalesOrderStatus::APPROVED, \App\Enums\SalesOrderStatus::PARTIALLY_DISPATCHED], true))
+                        @if (in_array($order->status, [\App\Enums\SalesOrderStatus::APPROVED, \App\Enums\SalesOrderStatus::PARTIALLY_DISPATCHED, \App\Enums\SalesOrderStatus::INVOICED], true))
                             <a href="{{ route('ops.dispatch.create', $order) }}" class="gr-btn primary" style="height:28px;font-size:11px">Dispatch</a>
                         @endif
                     @endcan
                 </div>
                 @forelse ($order->dispatches as $d)
                     <div class="gr-between" style="font-size:13px;margin-bottom:6px">
-                        <a href="{{ route('ops.dispatch.challan', $d) }}" class="gr-mono" style="color:var(--green-light)">{{ $d->dispatch_number }}</a>
+                        @if (auth()->user()?->can('dispatch.view'))
+                            <a href="{{ route('ops.dispatch.challan', $d) }}" class="gr-mono" style="color:var(--green-light)">{{ $d->dispatch_number }}</a>
+                        @else
+                            <span class="gr-mono">{{ $d->dispatch_number }}</span>
+                        @endif
                         <span class="gr-quiet">{{ $d->dispatch_date?->format('d M Y') }}</span>
                     </div>
                 @empty
@@ -174,11 +178,15 @@
                 <div class="po-card-label">Invoices</div>
                 @forelse ($order->invoices as $inv)
                     <div class="gr-between" style="font-size:13px;margin-bottom:6px">
-                        <a href="{{ route('ops.invoices.show', $inv) }}" class="gr-mono" style="color:var(--green-light)">{{ $inv->invoice_number }}</a>
+                        @if (auth()->user()?->can('invoices.view'))
+                            <a href="{{ route('ops.invoices.show', $inv) }}" class="gr-mono" style="color:var(--green-light)">{{ $inv->invoice_number }}</a>
+                        @else
+                            <span class="gr-mono">{{ $inv->invoice_number }}</span>
+                        @endif
                         <span class="gr-quiet">{{ format_inr($inv->grand_total) }}</span>
                     </div>
                 @empty
-                    <p class="gr-muted" style="font-size:12px;margin:0">Raised by OPS after dispatch.</p>
+                    <p class="gr-muted" style="font-size:12px;margin:0">Raised from the invoicing queue before dispatch.</p>
                 @endforelse
             </div>
         </aside>

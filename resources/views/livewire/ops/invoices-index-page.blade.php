@@ -16,7 +16,9 @@
                             <span class="gr-mono">{{ $d->dispatch_number }}</span>
                             <span class="gr-quiet"> · {{ $d->salesOrder?->so_number }} · {{ $d->salesOrder?->customer?->name }}</span>
                         </div>
-                        <a href="{{ route('ops.invoices.create', array_filter(['dispatch' => $d, 'cash_sale' => request()->boolean('cash_sale') ? 1 : null])) }}" class="gr-btn primary" style="height:28px">Create invoice</a>
+                        @can('invoices.create')
+                            <a href="{{ route('ops.invoices.create', array_filter(['dispatch' => $d, 'cash_sale' => request()->boolean('cash_sale') ? 1 : null])) }}" class="gr-btn primary" style="height:28px">Create invoice</a>
+                        @endcan
                     </div>
                 @endforeach
             </div>

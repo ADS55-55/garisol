@@ -21,6 +21,11 @@ class DispatchLine extends BusinessModel
         return $this->belongsTo(SalesOrderLine::class, 'so_line_id');
     }
 
+    public function invoice()
+    {
+        return $this->belongsTo(Invoice::class);
+    }
+
     public function batch()
     {
         return $this->belongsTo(StockBatch::class, 'batch_id');

@@ -45,7 +45,7 @@
         <div class="gr-card">
             <h3>By category</h3>
             @forelse ($categories as $row)
-                <x-cmd-bar :label="$row->name ?: 'Uncategorised'" :value="$row->value" :max="$maxOf($categories)" :href="route('ops.orders')" />
+                <x-cmd-bar :label="$row->name ?: 'Uncategorised'" :value="$row->value" :max="$maxOf($categories)" :href="gated_route('orders.view', 'ops.orders')" />
             @empty
                 <p class="gr-quiet">No booked lines in this period.</p>
             @endforelse
@@ -53,7 +53,7 @@
         <div class="gr-card">
             <h3>By product</h3>
             @forelse ($products as $row)
-                <x-cmd-bar :label="$row->name" :value="$row->value" :max="$maxOf($products)" :href="route('ops.orders')" />
+                <x-cmd-bar :label="$row->name" :value="$row->value" :max="$maxOf($products)" :href="gated_route('orders.view', 'ops.orders')" />
             @empty
                 <p class="gr-quiet">No booked lines in this period.</p>
             @endforelse
@@ -61,7 +61,7 @@
         <div class="gr-card">
             <h3>By customer</h3>
             @forelse ($customers as $row)
-                <x-cmd-bar :label="$row['name']" :value="$row['billed']" :max="$maxOf($customers, 'billed')" :href="route('crm.customers.show', $row['customer_id'])" />
+                <x-cmd-bar :label="$row['name']" :value="$row['billed']" :max="$maxOf($customers, 'billed')" :href="gated_route('customers.view', 'crm.customers.show', ['customer' => $row['customer_id']])" />
             @empty
                 <p class="gr-quiet">No invoices in this period.</p>
             @endforelse
@@ -75,16 +75,16 @@
         <div class="gr-card">
             <h3>By territory</h3>
             @forelse ($territories as $row)
-                <x-cmd-bar :label="$row->name ?: 'Unassigned'" :value="$row->value" :max="$maxOf($territories)" :href="route('ops.orders')" />
+                <x-cmd-bar :label="$row->name ?: 'Unassigned'" :value="$row->value" :max="$maxOf($territories)" :href="gated_route('orders.view', 'ops.orders')" />
             @empty
                 <p class="gr-quiet">No orders in this period.</p>
             @endforelse
         </div>
         <div class="gr-card">
-            <h3>Order conversion <a class="cmd-drill" href="{{ route('crm.pipeline') }}">Pipeline</a></h3>
+            <h3>Order conversion @can('visits.view')<a class="cmd-drill" href="{{ route('crm.pipeline') }}">Pipeline</a>@endcan</h3>
             @php $funnelMax = max(1, collect($funnel)->max('count')); @endphp
             @foreach ($funnel as $column)
-                <x-cmd-bar :label="$column['label']" :value="$column['count']" :max="$funnelMax" :text="$column['count'].' · '.format_inr($column['value'])" :href="route('crm.pipeline')" />
+                <x-cmd-bar :label="$column['label']" :value="$column['count']" :max="$funnelMax" :text="$column['count'].' · '.format_inr($column['value'])" :href="auth()->user()?->can('visits.view') ? route('crm.pipeline') : null" />
             @endforeach
         </div>
     </div>
