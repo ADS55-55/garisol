@@ -29,6 +29,7 @@ class RoleSeeder extends Seeder
         }
 
         $permissions[] = 'hr.salary.view';
+        $permissions[] = 'customers.grade';
 
         foreach ($permissions as $permission) {
             Permission::findOrCreate($permission);
@@ -37,7 +38,7 @@ class RoleSeeder extends Seeder
         $rolePermissions = [
             'ADMIN' => $permissions,
             'SALES_HEAD' => [
-                'customers.view', 'customers.create', 'customers.edit', 'customers.approve',
+                'customers.view', 'customers.create', 'customers.edit', 'customers.approve', 'customers.grade',
                 'approvals.view', 'approvals.approve',
                 'visits.view', 'visits.create', 'visits.edit', 'visits.approve',
                 'orders.view', 'orders.create', 'orders.edit', 'orders.approve',
@@ -91,7 +92,7 @@ class RoleSeeder extends Seeder
         }
 
         $presets = [
-            'MANAGEMENT' => ['customers.view', 'approvals.view', 'approvals.approve', 'orders.view', 'invoices.view', 'accounts.view', 'reports.view', 'audit.view', 'targets.view'],
+            'MANAGEMENT' => ['customers.view', 'customers.grade', 'approvals.view', 'approvals.approve', 'orders.view', 'invoices.view', 'accounts.view', 'reports.view', 'audit.view', 'targets.view'],
             'INVOICING' => ['invoices.view', 'invoices.create', 'invoices.edit', 'orders.view', 'dispatch.view', 'customers.view'],
             'DISPATCH' => ['dispatch.view', 'dispatch.create', 'dispatch.edit', 'orders.view', 'inventory.view'],
             'DELIVERY' => ['dispatch.view', 'orders.view'],

@@ -13,6 +13,9 @@
                 · {{ $order->order_date?->format('d M Y') }}
                 · Owner {{ $order->owner?->name }}
             </p>
+            @if ($order->auto_approval_note)
+                <p class="grade-allow">{{ $order->auto_approval_note }}</p>
+            @endif
         </div>
         <div class="sod-actions">
             <a href="{{ route('ops.orders') }}" class="gr-btn">
@@ -29,18 +32,22 @@
     @endif
     @error('status') <div class="gr-flash" style="border-color:rgba(220,90,90,.45)">{{ $message }}</div> @enderror
 
-    @if ($needsDecision && auth()->user()?->can('approvals.view'))
+    @if ($needsDecision)
+        @php
+            $firstApproval = $openApprovals->first(fn ($request) => $request->status === \App\Enums\ApprovalStatus::PENDING_L1);
+            $withAdmin = ! $firstApproval && $openApprovals->contains(fn ($request) => $request->status === \App\Enums\ApprovalStatus::PENDING_L2);
+        @endphp
         <div class="sod-decision">
             <div>
-                <div class="po-card-label" style="margin:0 0 4px">Needs confirmation</div>
-                <p class="sod-decision-copy">Review lines, credit, and pricing below. Approve or reject from the linked approval request.</p>
+                <div class="po-card-label" style="margin:0 0 4px">Sales approval</div>
+                <p class="sod-decision-copy">{{ $withAdmin ? 'First approval is done. Waiting on the admin.' : 'This is the first approval. After this it goes to the admin.' }}</p>
             </div>
             <div class="sod-decision-btns">
-                @forelse ($openApprovals as $req)
-                    <a href="{{ route('command.approvals.show', $req) }}" class="gr-btn primary">Review &amp; decide #{{ $req->id }}</a>
-                @empty
-                    <a href="{{ route('command.approvals', ['typeFilter' => 'CREDIT_BREACH']) }}" class="gr-btn primary">Open Approvals</a>
-                @endforelse
+                @if ($firstApproval && auth()->user()?->can('approve', $firstApproval))
+                    <button type="button" class="gr-btn primary" wire:click="approveFirst">Approve</button>
+                @elseif ($withAdmin)
+                    <span class="gr-quiet">With admin</span>
+                @endif
             </div>
         </div>
     @endif
@@ -139,7 +146,9 @@
             <div class="sod-side-card">
                 <div class="po-card-label">Totals</div>
                 <div class="sod-total-row"><span>Taxable</span><strong>{{ format_inr($order->total_taxable) }}</strong></div>
-                @if ($tax['intra_state'])
+                @if (($tax['tax_mode'] ?? '') === 'none')
+                    <div class="sod-total-row"><span>Tax</span><strong>No tax</strong></div>
+                @elseif ($tax['intra_state'])
                     <div class="sod-total-row"><span>CGST</span><strong>{{ format_inr($tax['cgst']) }}</strong></div>
                     <div class="sod-total-row"><span>SGST</span><strong>{{ format_inr($tax['sgst']) }}</strong></div>
                 @else
@@ -175,7 +184,7 @@
             </div>
 
             <div class="sod-side-card">
-                <div class="po-card-label">Invoices</div>
+                <div class="po-card-label">Invoiced against</div>
                 @forelse ($order->invoices as $inv)
                     <div class="gr-between" style="font-size:13px;margin-bottom:6px">
                         @if (auth()->user()?->can('invoices.view'))

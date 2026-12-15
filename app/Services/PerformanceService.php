@@ -129,7 +129,7 @@ class PerformanceService
      */
     public function monthProgress(User $user, ?Carbon $on = null): ?array
     {
-        if ($user->user_type !== UserType::IN_HOUSE_SALES) {
+        if (! in_array($user->user_type, [UserType::IN_HOUSE_SALES, UserType::AGENT], true)) {
             return null;
         }
 
@@ -145,7 +145,7 @@ class PerformanceService
     {
         $on = $on ?? now();
         $isAgent = $user->user_type === UserType::AGENT;
-        $progress = $this->buildProgress($user, $on, withTargets: ! $isAgent);
+        $progress = $this->buildProgress($user, $on, withTargets: true);
 
         return array_merge($progress, [
             'user_id' => $user->id,

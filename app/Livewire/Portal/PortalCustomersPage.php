@@ -5,6 +5,7 @@ namespace App\Livewire\Portal;
 use App\Livewire\Concerns\WithDataTable;
 use App\Models\Customer;
 use App\Services\CreditService;
+use App\Support\Navigation;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -22,7 +23,7 @@ class PortalCustomersPage extends Component
     public function mount(): void
     {
         $this->authorize('viewAny', Customer::class);
-        abort_unless(\App\Support\Navigation::isPortalUser(auth()->user()), 403);
+        abort_unless(Navigation::isPortalUser(auth()->user()), 403);
         $this->sortField = 'name';
         $this->sortDirection = 'asc';
     }
@@ -34,6 +35,7 @@ class PortalCustomersPage extends Component
 
         $customers = Customer::query()
             ->ownedBy(auth()->user())
+            ->with('grade')
             ->withMax('visits as last_visit_at', 'visit_date')
             ->withMax('salesOrders as last_order_at', 'order_date')
             ->when($this->search, function ($q) {

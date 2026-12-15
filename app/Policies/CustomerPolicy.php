@@ -32,6 +32,11 @@ class CustomerPolicy
         return $user->can('customers.edit') && $this->ownsOrPrivileged($user, $customer->owner_id, includeAccounts: false);
     }
 
+    public function grade(User $user, Customer $customer): bool
+    {
+        return $user->can('customers.grade') && $this->canSeeRecord($user, $customer->owner_id);
+    }
+
     public function delete(User $user, Customer $customer): bool
     {
         return $user->can('customers.delete') && $this->ownsOrPrivileged($user, $customer->owner_id, includeAccounts: false);

@@ -108,11 +108,13 @@
                     @endif
                 </div>
             @else
-                <div class="gr-breadcrumb">
-                    <span>{{ $workspaceMeta['label'] ?? $workspace }}</span>
-                    <span class="gr-quiet">›</span>
-                    <strong style="color:var(--text)">{{ $title ?? trim($__env->yieldContent('breadcrumb', $__env->yieldContent('title'))) }}</strong>
-                </div>
+                @unless (! empty($hideBreadcrumb))
+                    <div class="gr-breadcrumb">
+                        <span>{{ $workspaceMeta['label'] ?? $workspace }}</span>
+                        <span class="gr-quiet">›</span>
+                        <strong style="color:var(--text)">{{ $title ?? trim($__env->yieldContent('breadcrumb', $__env->yieldContent('title'))) }}</strong>
+                    </div>
+                @endunless
             @endif
             <div class="gr-spacer"></div>
             @if (!empty($topAction))

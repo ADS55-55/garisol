@@ -2,9 +2,11 @@
 
 namespace App\Livewire\Ops;
 
+use App\Enums\ApprovalStatus;
 use App\Enums\SalesOrderStatus;
 use App\Livewire\Concerns\WithDataTable;
 use App\Models\SalesOrder;
+use App\Services\ApprovalService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -22,8 +24,10 @@ class OrdersIndexPage extends Component
 
     public string $workspace = 'OPS';
 
-    #[Url(as: 'status', except: 'all', history: true, keep: false)]
-    public string $status = 'all';
+    #[Url(as: 'status', except: 'PENDING_APPROVAL', history: true, keep: false)]
+    public string $status = 'PENDING_APPROVAL';
+
+    public string $flash = '';
 
     public function mount(): void
     {
@@ -44,6 +48,25 @@ class OrdersIndexPage extends Component
     {
         $this->normalizeStatus();
         $this->resetPage();
+    }
+
+    public function approveFirst(int $orderId, ApprovalService $approvals): void
+    {
+        $order = SalesOrder::query()->ownedBy(auth()->user())->findOrFail($orderId);
+        $this->authorize('view', $order);
+
+        $requests = $order->approvalRequests()
+            ->where('status', ApprovalStatus::PENDING_L1)
+            ->get();
+
+        foreach ($requests as $request) {
+            $this->authorize('approve', $request);
+            $approvals->approveL1($request, auth()->user());
+        }
+
+        $this->flash = $requests->isEmpty()
+            ? 'This order is already with the admin.'
+            : 'Approved. Sent to the admin.';
     }
 
     public function render()
@@ -72,7 +95,12 @@ class OrdersIndexPage extends Component
 
         $orders = SalesOrder::query()
             ->ownedBy($user)
-            ->with(['customer', 'owner'])
+            ->with([
+                'customer',
+                'owner',
+                'invoices' => fn ($q) => $q->where('status', '!=', \App\Enums\InvoiceStatus::CANCELLED),
+                'approvalRequests' => fn ($q) => $q->whereIn('status', [ApprovalStatus::PENDING_L1, ApprovalStatus::PENDING_L2]),
+            ])
             ->when($this->status === 'PENDING_APPROVAL', fn ($q) => $q->where('status', SalesOrderStatus::PENDING_APPROVAL))
             ->when($this->status === 'ACTIVE', fn ($q) => $q->whereIn('status', $activeStatuses))
             ->when($this->status === 'INVOICED', fn ($q) => $q->where('status', SalesOrderStatus::INVOICED))
@@ -110,7 +138,7 @@ class OrdersIndexPage extends Component
     {
         $allowed = ['all', 'PENDING_APPROVAL', 'ACTIVE', 'INVOICED', 'CANCELLED'];
         if (! in_array($this->status, $allowed, true)) {
-            $this->status = 'all';
+            $this->status = 'PENDING_APPROVAL';
         }
     }
 }

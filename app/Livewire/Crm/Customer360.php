@@ -2,17 +2,19 @@
 
 namespace App\Livewire\Crm;
 
+use App\Enums\ApprovalStatus;
 use App\Enums\ApprovalType;
 use App\Enums\CustomerPriceStatus;
 use App\Enums\CustomerStatus;
 use App\Enums\PaymentReceiptStatus;
 use App\Enums\SalesOrderStatus;
-use Illuminate\Support\Carbon;
 use App\Http\Requests\Crm\RequestCreditChangeRequest;
 use App\Http\Requests\Crm\StoreBuyerLoginRequest;
 use App\Http\Requests\Crm\StoreSpecialRateRequest;
 use App\Livewire\Concerns\WithDataTable;
+use App\Models\ApprovalRequest;
 use App\Models\AuditLog;
+use App\Models\Category;
 use App\Models\Customer;
 use App\Models\CustomerPrice;
 use App\Models\PaymentTerm;
@@ -20,10 +22,14 @@ use App\Models\Product;
 use App\Services\ApprovalService;
 use App\Services\AuditService;
 use App\Services\CreditService;
+use App\Services\GradeService;
+use App\Services\PricingService;
 use App\Services\ReceivablesService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -62,10 +68,16 @@ class Customer360 extends Component
 
     public string $flash = '';
 
+    public string $priceSearch = '';
+
+    public string $priceCategory = '';
+
+    public string $priceFilter = 'all';
+
     public function mount(Customer $customer): void
     {
         $this->authorize('view', $customer);
-        $this->customer = $customer->loadMissing(['owner', 'paymentTerm']);
+        $this->customer = $customer->loadMissing(['owner', 'paymentTerm', 'grade']);
         $this->creditForm = [
             'credit_limit' => $this->customer->credit_limit,
             'credit_period_days' => $this->customer->credit_period_days,
@@ -91,6 +103,22 @@ class Customer360 extends Component
         }
 
         $this->tab = $tab;
+        $this->resetPage();
+    }
+
+    public function setPriceCategory(string $id): void
+    {
+        $this->priceCategory = $id;
+        $this->resetPage();
+    }
+
+    public function updatedPriceSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedPriceFilter(): void
+    {
         $this->resetPage();
     }
 
@@ -157,10 +185,52 @@ class Customer360 extends Component
             : 'Customer login created. Share code '.$this->customer->customer_code.' and the password for /buyer.';
     }
 
-    public function submitCreditChange(ApprovalService $approvals): void
+    #[On('customer-graded')]
+    public function refreshGrade(): void
+    {
+        $this->customer->refresh()->load('grade');
+    }
+
+    public function submitCreditChange(ApprovalService $approvals, GradeService $grades, AuditService $audit): void
     {
         $this->authorize('update', $this->customer);
+        if (($this->creditForm['payment_term_id'] ?? null) === '') {
+            $this->creditForm['payment_term_id'] = null;
+        }
         $validated = Validator::make($this->creditForm, (new RequestCreditChangeRequest)->rules())->validate();
+        if (($validated['payment_term_id'] ?? '') === '') {
+            $validated['payment_term_id'] = null;
+        }
+
+        $this->customer->loadMissing('grade');
+        $grade = $this->customer->grade;
+        $limitIncrease = (float) $validated['credit_limit'] > (float) $this->customer->credit_limit + 0.0001;
+        $periodAllowed = $grade && $grades->creditPeriodIsAllowed(
+            $grade,
+            (int) $this->customer->credit_period_days,
+            (int) $validated['credit_period_days'],
+        );
+
+        if (! $limitIncrease && $periodAllowed) {
+            $before = [
+                'credit_limit' => (float) $this->customer->credit_limit,
+                'credit_period_days' => (int) $this->customer->credit_period_days,
+            ];
+            $this->customer->update([
+                'credit_limit' => $validated['credit_limit'],
+                'credit_period_days' => $validated['credit_period_days'],
+                'payment_term_id' => $validated['payment_term_id'] ?? $this->customer->payment_term_id,
+            ]);
+            $audit->logModel('customer.credit_auto_approved', $this->customer, $before, [
+                'credit_limit' => (float) $this->customer->credit_limit,
+                'credit_period_days' => (int) $this->customer->credit_period_days,
+                'note' => 'Auto-approved (Grade '.$grade->code.' rule)',
+            ]);
+            $this->flash = 'Credit period updated. Auto-approved (Grade '.$grade->code.' rule).';
+            $this->showCreditModal = false;
+
+            return;
+        }
 
         $payload = [
             'customer_id' => $this->customer->id,
@@ -189,14 +259,48 @@ class Customer360 extends Component
 
     public function openRateModal(): void
     {
+        $this->openProductRate(null);
+    }
+
+    public function openProductRate(?int $productId = null): void
+    {
         $this->authorize('update', $this->customer);
+        $product = $productId ? Product::query()->find($productId) : null;
+        $current = $product
+            ? $this->customer->prices()
+                ->where('product_id', $product->id)
+                ->where('status', CustomerPriceStatus::ACTIVE)
+                ->latest('id')
+                ->first()
+            : null;
         $this->rateForm = [
-            'product_id' => null,
-            'special_rate' => null,
+            'product_id' => $product?->id,
+            'special_rate' => $current?->special_rate ?? $product?->standard_price,
             'valid_from' => now()->toDateString(),
             'valid_to' => null,
         ];
         $this->showRateModal = true;
+    }
+
+    public function setPriceMode(string $mode): void
+    {
+        $this->authorize('update', $this->customer);
+        abort_unless(in_array($mode, ['master', 'master_custom', 'custom'], true), 422);
+        $before = $this->customer->price_mode ?: 'master';
+        if ($before === $mode) {
+            return;
+        }
+        $this->customer->forceFill(['price_mode' => $mode])->save();
+        app(AuditService::class)->log(
+            'customer.price_mode',
+            $this->customer->getMorphClass(),
+            $this->customer->id,
+            ['price_mode' => $before],
+            ['price_mode' => $mode],
+            auth()->id(),
+            module: 'CRM',
+            entityLabel: $this->customer->customer_code,
+        );
     }
 
     public function submitSpecialRate(ApprovalService $approvals): void
@@ -205,6 +309,7 @@ class Customer360 extends Component
         $validated = Validator::make($this->rateForm, (new StoreSpecialRateRequest)->rules())->validate();
 
         $product = Product::findOrFail($validated['product_id']);
+        $current = app(PricingService::class)->effectivePrice($this->customer, $product);
         $price = CustomerPrice::create([
             'customer_id' => $this->customer->id,
             'product_id' => $product->id,
@@ -229,6 +334,10 @@ class Customer360 extends Component
                 'below_floor' => $belowFloor,
                 'floor_price' => $product->floor_price,
                 'standard_price' => $product->standard_price,
+                'current_rate' => $current['effective_price'],
+                'product_name' => $product->name,
+                'item_code' => $product->item_code,
+                'customer_name' => $this->customer->name,
             ],
             [
                 'product' => $product->name,
@@ -258,6 +367,9 @@ class Customer360 extends Component
     public function render(ReceivablesService $receivables, CreditService $credit)
     {
         $prices = collect();
+        $rateByProduct = collect();
+        $priceCounts = ['all' => 0, 'priced' => 0, 'attention' => 0, 'custom' => 0];
+        $priceCategories = collect();
         $visits = collect();
         $audits = collect();
         $orders = collect();
@@ -398,7 +510,51 @@ class Customer360 extends Component
         }
 
         if ($this->tab === 'prices') {
-            $prices = $this->customer->prices()->with('product')->latest()->paginate($this->perPage);
+            $customIds = $this->customer->prices()
+                ->where('status', CustomerPriceStatus::ACTIVE)
+                ->pluck('product_id');
+            $base = Product::query()
+                ->where('is_active', true)
+                ->when($this->priceCategory !== '', fn ($q) => $q->where('category_id', $this->priceCategory))
+                ->when($this->priceSearch !== '', function ($q) {
+                    $term = '%'.$this->priceSearch.'%';
+                    $q->where(function ($inner) use ($term) {
+                        $inner->where('name', 'like', $term)->orWhere('item_code', 'like', $term);
+                    });
+                });
+            $allCount = (clone $base)->count();
+            $pricedCount = (clone $base)->where('standard_price', '>', 0)->count();
+            $priceCounts = [
+                'all' => $allCount,
+                'priced' => $pricedCount,
+                'attention' => $allCount - $pricedCount,
+                'custom' => $customIds->isEmpty() ? 0 : (clone $base)->whereIn('id', $customIds)->count(),
+            ];
+            $prices = (clone $base)
+                ->with('category')
+                ->when($this->priceFilter === 'priced', fn ($q) => $q->where('standard_price', '>', 0))
+                ->when($this->priceFilter === 'attention', fn ($q) => $q->where(function ($inner) {
+                    $inner->whereNull('standard_price')->orWhere('standard_price', '<=', 0);
+                }))
+                ->when($this->priceFilter === 'custom', function ($q) use ($customIds) {
+                    $customIds->isEmpty() ? $q->whereRaw('0 = 1') : $q->whereIn('id', $customIds);
+                })
+                ->orderBy('name')
+                ->paginate(9);
+            $rateByProduct = CustomerPrice::query()
+                ->where('customer_id', $this->customer->id)
+                ->whereIn('product_id', $prices->pluck('id'))
+                ->latest('id')
+                ->get()
+                ->groupBy('product_id')
+                ->map(fn ($rows) => [
+                    'active' => $rows->first(fn ($row) => $row->status === CustomerPriceStatus::ACTIVE),
+                    'pending' => $rows->first(fn ($row) => $row->status === CustomerPriceStatus::PENDING),
+                ]);
+            $priceCategories = Category::query()
+                ->withCount(['products as products_count' => fn ($q) => $q->where('is_active', true)])
+                ->orderBy('name')
+                ->get();
         }
 
         if ($this->tab === 'orders') {
@@ -462,6 +618,9 @@ class Customer360 extends Component
 
         return view('livewire.crm.customer-360', [
             'prices' => $prices,
+            'rateByProduct' => $rateByProduct ?? collect(),
+            'priceCounts' => $priceCounts ?? ['all' => 0, 'priced' => 0, 'attention' => 0, 'custom' => 0],
+            'priceCategories' => $priceCategories ?? collect(),
             'visits' => $visits,
             'audits' => $audits,
             'orders' => $orders,
@@ -480,6 +639,13 @@ class Customer360 extends Component
             'statusTone' => $statusTone,
             'statusLabel' => $statusLabel,
             'terms' => PaymentTerm::orderBy('label')->get(),
+            'creditWaiting' => ApprovalRequest::query()
+                ->where('type', ApprovalType::CREDIT_PERIOD)
+                ->where('entity_type', $this->customer->getMorphClass())
+                ->where('entity_id', $this->customer->id)
+                ->whereIn('status', [ApprovalStatus::PENDING_L1, ApprovalStatus::PENDING_L2])
+                ->latest()
+                ->get(),
             'products' => Product::where('is_active', true)->orderBy('name')->get(['id', 'name', 'item_code', 'standard_price', 'floor_price']),
             'docs' => [
                 'gst_cert' => $this->customer->getFirstMedia('gst_cert'),

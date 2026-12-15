@@ -1,47 +1,75 @@
-<section class="gr-content">
-    <div class="inv-head">
-        <div>
-            <h1>Invoicing Queue</h1>
-            <p>Approved orders with a quantity still to invoice. Partial quantities are allowed. Fully invoiced orders move to the dispatch queue.</p>
-        </div>
-        <select class="gr-input" wire:model.live="sort" style="width:180px">
-            <option value="age">Oldest first</option>
-            <option value="value">Highest value</option>
-            <option value="date">Order date</option>
-        </select>
-    </div>
-    @if ($flash)
-        <div class="gr-card" style="margin-bottom:12px">{{ $flash }}</div>
+<section class="gr-content so-page">
+    @if (session('status'))
+        <div class="gr-flash">{{ session('status') }}</div>
     @endif
-    @forelse ($rows as $row)
-        @php $order = $row['order']; @endphp
-        <div class="gr-card" style="margin-bottom:12px">
-            <div class="gr-between">
-                <div>
-                    <b>{{ $order->so_number }}</b> · {{ $order->customer?->name }}
-                    <span class="gr-quiet">· {{ $row['age'] }}d old · un-invoiced {{ format_inr($row['pending_value']) }}</span>
+
+    <div class="leads-kpi-grid so-kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        @foreach ($kpis as $option)
+            <button type="button" class="leads-kpi {{ $filter === $option['key'] ? 'is-active' : '' }} tone-{{ $option['tone'] }}" style="font:inherit" wire:click="setFilter('{{ $option['key'] }}')">
+                <div class="leads-kpi-top">
+                    <span class="leads-kpi-label">{{ $option['label'] }}</span>
+                    <span class="leads-kpi-icon"><i data-lucide="{{ $option['icon'] }}"></i></span>
                 </div>
-                @if ($canCreate)
-                    <button type="button" class="gr-btn primary" wire:click="invoice({{ $order->id }})">Create invoice</button>
-                @endif
-            </div>
-            @error('qty.'.$order->id) <div class="gr-error">{{ $message }}</div> @enderror
-            <table class="gr-table" style="margin-top:8px">
-                <thead><tr><th>Product</th><th class="num">Ordered</th><th class="num">Invoiced</th><th class="num">Pending</th><th class="num">This invoice</th></tr></thead>
-                <tbody>
-                    @foreach ($row['lines'] as $line)
-                        <tr>
-                            <td>{{ $line['line']->product?->name }}</td>
-                            <td class="num">{{ $line['line']->qty }}</td>
-                            <td class="num">{{ $line['invoiced'] }}</td>
-                            <td class="num">{{ $line['pending'] }}</td>
-                            <td class="num"><input class="gr-input" style="width:110px" type="number" step="0.001" wire:model="qty.{{ $order->id }}.{{ $line['line']->id }}"></td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
+                <div class="leads-kpi-value">{{ number_format($counts[$option['key']] ?? 0) }}</div>
+                <div class="leads-kpi-foot">{{ $filter === $option['key'] ? 'Showing now' : $option['foot'] }}</div>
+            </button>
+        @endforeach
+    </div>
+
+    <div class="iq-filter-slot">
+        <div></div>
+        <div class="leads-filter-row">
+            @foreach ($kpis as $option)
+                <button type="button" class="leads-filter-btn {{ $filter === $option['key'] ? 'is-active' : '' }}" wire:click="setFilter('{{ $option['key'] }}')">{{ $option['label'] }}</button>
+            @endforeach
         </div>
-    @empty
-        <div class="gr-card">No approved orders are waiting for an invoice.</div>
-    @endforelse
+    </div>
+
+    <div class="gr-table-wrap so-table-wrap">
+        <table class="gr-table so-table">
+            <thead>
+                <tr>
+                    <th>SO</th>
+                    <th>Customer</th>
+                    <th>Invoiced</th>
+                    <th>Left</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse ($cards as $card)
+                    @php
+                        $order = $card['order'];
+                        $open = $card['pending_qty'] > 0
+                            ? route('ops.invoicing.order', $order)
+                            : route('ops.orders.show', $order);
+                        $label = $card['state'] === 'invoiced' ? 'Fully done' : ($card['state'] === 'partial' ? 'Partially done' : 'Yet to invoice');
+                        $tone = $card['state'] === 'invoiced' ? 'active' : ($card['state'] === 'partial' ? 'hold' : 'all');
+                    @endphp
+                    <tr class="so-row" wire:key="iq-{{ $order->id }}" onclick="window.location='{{ $open }}'">
+                        <td class="gr-mono">
+                            <a href="{{ $open }}" class="so-code" onclick="event.stopPropagation()">{{ $order->so_number }}</a>
+                        </td>
+                        <td>
+                            <div class="so-customer">{{ $order->customer?->name ?? '—' }}</div>
+                            @if ($order->invoices->isNotEmpty())
+                                <div class="gr-quiet" style="font-size:11px">{{ $order->invoices->pluck('invoice_number')->join(' · ') }}</div>
+                            @endif
+                        </td>
+                        <td>{{ rtrim(rtrim(number_format($card['invoiced_qty'], 3, '.', ''), '0'), '.') }} of {{ rtrim(rtrim(number_format($card['ordered_qty'], 3, '.', ''), '0'), '.') }}</td>
+                        <td>{{ rtrim(rtrim(number_format($card['pending_qty'], 3, '.', ''), '0'), '.') }}</td>
+                        <td><span class="cust-status tone-{{ $tone }}">{{ $label }}</span></td>
+                        <td onclick="event.stopPropagation()">
+                            @if ($canCreate && $card['pending_qty'] > 0)
+                                <a href="{{ route('ops.invoicing.order', $order) }}" class="gr-btn sm primary">Create invoice</a>
+                            @endif
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="6" class="cust-empty">Nothing in this view.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
 </section>

@@ -2,86 +2,102 @@
 
 namespace App\Livewire\Ops;
 
+use App\Enums\InvoiceStatus;
 use App\Enums\SalesOrderStatus;
 use App\Models\SalesOrder;
-use App\Services\InvoiceService;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 #[Layout('layouts.garrisol')]
-#[Title('Invoicing Queue')]
+#[Title('Invoicing')]
 class InvoicingQueuePage extends Component
 {
     public string $workspace = 'OPS';
 
-    public string $sort = 'age';
-
-    public array $qty = [];
-
-    public string $flash = '';
+    #[Url(except: 'all')]
+    public string $filter = 'all';
 
     public function mount(): void
     {
         abort_unless(auth()->user()->can('invoices.view'), 403);
-    }
-
-    public function invoice(int $orderId, InvoiceService $invoices): void
-    {
-        abort_unless(auth()->user()->can('invoices.create'), 403);
-        $order = SalesOrder::query()->findOrFail($orderId);
-        try {
-            $invoice = $invoices->fromOrder($order, $this->qty[$orderId] ?? [], auth()->user());
-        } catch (\InvalidArgumentException $e) {
-            $this->addError('qty.'.$orderId, $e->getMessage());
-
-            return;
+        if (! in_array($this->filter, ['all', 'partial', 'invoiced'], true)) {
+            $this->filter = 'all';
         }
-        unset($this->qty[$orderId]);
-        $this->flash = 'Invoice '.$invoice->invoice_number.' created.';
     }
 
-    public function render(InvoiceService $invoices)
+    public function setFilter(string $filter): void
+    {
+        $this->filter = in_array($filter, ['all', 'partial', 'invoiced'], true) ? $filter : 'all';
+    }
+
+    public function render()
     {
         $orders = SalesOrder::query()
-            ->whereIn('status', [SalesOrderStatus::APPROVED, SalesOrderStatus::PARTIALLY_DISPATCHED])
-            ->with(['customer', 'lines.product', 'owner'])
-            ->get()
-            ->map(function (SalesOrder $order) use ($invoices) {
-                $pendingValue = 0.0;
-                $pendingQty = 0.0;
-                $lines = [];
-                foreach ($order->lines as $line) {
-                    $pending = $invoices->pendingInvoiceQty($line);
-                    if ($pending <= 0.0001) {
-                        continue;
-                    }
-                    $pendingQty += $pending;
-                    $pendingValue += $pending * (float) $line->rate;
-                    $lines[] = ['line' => $line, 'pending' => $pending, 'invoiced' => round((float) $line->qty - $pending, 3)];
-                    $this->qty[$order->id][$line->id] = $this->qty[$order->id][$line->id] ?? $pending;
-                }
+            ->whereIn('status', [
+                SalesOrderStatus::APPROVED,
+                SalesOrderStatus::PARTIALLY_DISPATCHED,
+                SalesOrderStatus::DISPATCHED,
+                SalesOrderStatus::INVOICED,
+                SalesOrderStatus::CLOSED,
+            ])
+            ->with([
+                'customer',
+                'lines',
+                'invoices' => fn ($q) => $q->where('status', '!=', InvoiceStatus::CANCELLED)->with('lines'),
+            ])
+            ->orderByDesc('order_date')
+            ->get();
 
-                return [
-                    'order' => $order,
-                    'lines' => $lines,
-                    'age' => $order->order_date ? (int) $order->order_date->diffInDays(now()) : 0,
-                    'pending_qty' => round($pendingQty, 3),
-                    'pending_value' => round($pendingValue, 2),
-                    'priority' => $order->customer?->grade?->code ?? '',
-                ];
-            })
-            ->filter(fn ($row) => $row['pending_qty'] > 0)
-            ->sortBy(match ($this->sort) {
-                'value' => fn ($row) => -$row['pending_value'],
-                'date' => fn ($row) => $row['order']->order_date?->timestamp ?? 0,
-                default => fn ($row) => -$row['age'],
-            })
-            ->values();
+        $cards = $orders->map(function (SalesOrder $order) {
+            $invoicedByLine = [];
+            foreach ($order->invoices as $invoice) {
+                foreach ($invoice->lines as $line) {
+                    $invoicedByLine[$line->so_line_id] = ($invoicedByLine[$line->so_line_id] ?? 0) + (float) $line->qty;
+                }
+            }
+
+            $orderedQty = 0.0;
+            $invoicedQty = 0.0;
+            foreach ($order->lines as $line) {
+                $orderedQty += (float) $line->qty;
+                $invoicedQty += $invoicedByLine[$line->id] ?? 0;
+            }
+            $invoicedQty = round($invoicedQty, 3);
+            $pendingQty = max(0, round($orderedQty - $invoicedQty, 3));
+            $state = $invoicedQty <= 0.0001
+                ? 'pending'
+                : ($pendingQty > 0.0001 ? 'partial' : 'invoiced');
+
+            return [
+                'order' => $order,
+                'state' => $state,
+                'ordered_qty' => round($orderedQty, 3),
+                'invoiced_qty' => $invoicedQty,
+                'pending_qty' => $pendingQty,
+            ];
+        });
+
+        $counts = [
+            'all' => $cards->count(),
+            'partial' => $cards->where('state', 'partial')->count(),
+            'invoiced' => $cards->where('state', 'invoiced')->count(),
+        ];
+
+        $visible = $this->filter === 'all'
+            ? $cards
+            : $cards->where('state', $this->filter)->values();
 
         return view('livewire.ops.invoicing-queue-page', [
-            'rows' => $orders,
+            'cards' => $visible,
+            'counts' => $counts,
             'canCreate' => auth()->user()->can('invoices.create'),
-        ])->layoutData(['workspace' => $this->workspace, 'title' => 'Invoicing Queue']);
+            'kpis' => [
+                ['key' => 'all', 'label' => 'All', 'tone' => 'all', 'icon' => 'layers', 'foot' => 'Every order'],
+                ['key' => 'partial', 'label' => 'Partially done', 'tone' => 'hold', 'icon' => 'file-clock', 'foot' => 'Some left to invoice'],
+                ['key' => 'invoiced', 'label' => 'Fully done', 'tone' => 'active', 'icon' => 'badge-check', 'foot' => 'Nothing left'],
+            ],
+        ])->layoutData(['workspace' => $this->workspace, 'title' => 'Invoicing']);
     }
 }

@@ -5,10 +5,12 @@ namespace App\Livewire\Inventory;
 use App\Enums\StockBatchStatus;
 use App\Enums\StockMovementType;
 use App\Models\StockBatch;
+use App\Models\Warehouse;
 use App\Services\AdjustmentService;
 use App\Services\StockService;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 #[Layout('layouts.garrisol')]
@@ -18,6 +20,9 @@ class QuarantinePage extends Component
     public string $workspace = 'INVENTORY';
 
     public string $flash = '';
+
+    #[Url(except: '')]
+    public string $warehouse = '';
 
     public ?int $releaseId = null;
 
@@ -119,11 +124,21 @@ class QuarantinePage extends Component
                 $q->where('qty_quarantine', '>', 0)
                     ->orWhereIn('status', [StockBatchStatus::QUARANTINE, StockBatchStatus::HOLD, StockBatchStatus::EXPIRED]);
             })
+            ->when($this->warehouse !== '', fn ($q) => $q->whereHas('location', fn ($location) => $location->where('warehouse_id', $this->warehouse)))
             ->orderBy('expiry_date')
             ->get()
-            ->filter(fn (StockBatch $b) => (float) $b->qty_quarantine > 0 || (float) $b->qty_available > 0);
+            ->filter(fn (StockBatch $b) => (float) $b->qty_quarantine > 0 || (float) $b->qty_available > 0)
+            ->values();
 
-        return view('livewire.inventory.quarantine-page', ['rows' => $rows])
-            ->layoutData(['workspace' => $this->workspace, 'title' => 'Quarantine & Hold']);
+        $held = fn (StockBatch $batch) => (float) $batch->qty_quarantine > 0 ? (float) $batch->qty_quarantine : (float) $batch->qty_available;
+
+        return view('livewire.inventory.quarantine-page', [
+            'rows' => $rows,
+            'warehouses' => Warehouse::query()->orderBy('name')->get(),
+            'lotCount' => $rows->count(),
+            'heldQty' => (float) $rows->sum($held),
+            'warehouseCount' => $rows->map(fn (StockBatch $batch) => $batch->location?->warehouse_id)->filter()->unique()->count(),
+            'expiredCount' => $rows->filter(fn (StockBatch $batch) => $batch->status === StockBatchStatus::EXPIRED || ($batch->expiry_date && $batch->expiry_date->isPast()))->count(),
+        ])->layoutData(['workspace' => $this->workspace, 'title' => 'Quarantine & Hold']);
     }
 }

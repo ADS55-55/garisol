@@ -27,7 +27,7 @@ class StoreGrnRequest extends FormRequest
             'return_invoice_id' => ['nullable', 'exists:invoices,id'],
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.product_id' => ['required', 'exists:products,id'],
-            'lines.*.batch_no' => ['nullable', 'string', 'max:80'],
+            'lines.*.batch_no' => ['required', 'string', 'max:80'],
             'lines.*.mfg_date' => ['nullable', 'date'],
             'lines.*.expiry_date' => ['nullable', 'date', 'after_or_equal:today', 'after_or_equal:lines.*.mfg_date'],
             'lines.*.qty_received' => ['required', 'numeric', 'gt:0'],

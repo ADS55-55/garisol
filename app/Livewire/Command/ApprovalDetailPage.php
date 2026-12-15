@@ -4,13 +4,16 @@ namespace App\Livewire\Command;
 
 use App\Enums\ApprovalStatus;
 use App\Enums\ApprovalType;
+use App\Enums\InvoiceStatus;
 use App\Http\Requests\Command\ActOnApprovalRequest;
 use App\Http\Requests\Command\RejectApprovalRequest;
 use App\Models\ApprovalRequest;
 use App\Models\Customer;
+use App\Models\CustomerGrade;
 use App\Models\PaymentTerm;
 use App\Models\User;
 use App\Services\ApprovalService;
+use App\Services\ReceivablesService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Layout;
@@ -45,7 +48,12 @@ class ApprovalDetailPage extends Component
         $this->authorize('approve', $this->approval);
         Validator::make(['note' => $this->note], (new ActOnApprovalRequest)->rules())->validate();
 
-        $request = $this->completeApproval($approvals);
+        $mods = null;
+        if ($this->approval->type === ApprovalType::NEW_CUSTOMER && filled($this->modifications['grade_id'] ?? null)) {
+            $mods = ['grade_id' => $this->modifications['grade_id']];
+        }
+
+        $request = $this->completeApproval($approvals, $mods);
 
         return $this->redirectAfterDecision($request, 'Approval recorded.');
     }
@@ -117,8 +125,8 @@ class ApprovalDetailPage extends Component
         }
         $risk = null;
         if ($customer) {
-            $receivables = app(\App\Services\ReceivablesService::class);
-            $overdue = $customer->invoices()->where('status', '!=', \App\Enums\InvoiceStatus::CANCELLED)->whereDate('due_date', '<', now()->toDateString())->get();
+            $receivables = app(ReceivablesService::class);
+            $overdue = $customer->invoices()->where('status', '!=', InvoiceStatus::CANCELLED)->whereDate('due_date', '<', now()->toDateString())->get();
             $risk = [
                 'outstanding' => $receivables->customerOutstanding($customer),
                 'overdue_days' => max(0, (int) ($overdue->isEmpty() ? 0 : $overdue->max(fn ($invoice) => abs((int) $invoice->due_date->startOfDay()->diffInDays(now()->startOfDay()))))),
@@ -143,6 +151,8 @@ class ApprovalDetailPage extends Component
             'risk' => $risk,
             'standard' => $context,
             'rows' => $this->comparisonRows($payload, $context),
+            'grades' => CustomerGrade::query()->where('is_active', true)->orderBy('rank')->get(),
+            'canGrade' => auth()->user()->can('customers.grade'),
             'decisionCopy' => $this->decisionCopy(),
             'headline' => $payload['name']
                 ?? $payload['customer_name']
@@ -216,9 +226,9 @@ class ApprovalDetailPage extends Component
 
         if ($this->approval->type === ApprovalType::SPECIAL_RATE) {
             $rows[] = [
-                'label' => 'Special rate',
+                'label' => trim(($payload['item_code'] ?? '').' '.($payload['product_name'] ?? $context['product'] ?? 'Rate')),
                 'requested' => $money($payload['special_rate'] ?? 0),
-                'standard' => 'Floor '.$money($payload['floor_price'] ?? $context['floor_price'] ?? 0).' · List '.$money($payload['standard_price'] ?? $context['standard_price'] ?? 0),
+                'standard' => 'Now '.$money($payload['current_rate'] ?? $payload['standard_price'] ?? 0),
             ];
         }
 

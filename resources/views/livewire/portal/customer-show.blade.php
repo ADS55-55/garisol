@@ -3,7 +3,10 @@
         <div>
             <div class="gr-mono gr-quiet">{{ $customer->customer_code }}</div>
             <h1 class="gr-heading" style="font-size:22px;margin:4px 0">{{ $customer->name }}</h1>
-            <p class="gr-subheading" style="margin:0">{{ $customer->city }} @if ($customer->grade)<span class="gr-pill">Grade {{ $customer->grade->code }}</span>@endif</p>
+            <p class="gr-subheading" style="margin:0">{{ $customer->city }} @include('partials.grade-badge', ['customer' => $customer])</p>
+            @if ($customer->grade)
+                <p class="grade-allow">{{ $customer->grade->allowanceLine() }}</p>
+            @endif
         </div>
         <a href="{{ route('portal.customers') }}" class="gr-btn">Back</a>
     </div>

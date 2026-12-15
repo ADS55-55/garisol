@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Enums\CustomerStatus;
+use App\Enums\DeliveryStatus;
 use App\Enums\DispatchStatus;
 use App\Enums\HazardClass;
 use App\Enums\InvoiceStatus;
@@ -19,6 +20,7 @@ use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Dispatch;
 use App\Models\DispatchLine;
+use App\Models\Employee;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
 use App\Models\PaymentAllocation;
@@ -34,10 +36,13 @@ use App\Models\Target;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\Warehouse;
+use App\Services\GradeService;
+use App\Services\HrService;
 use App\Services\NumberSeriesService;
 use App\Services\OrderService;
 use App\Services\StockService;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
 
 class DemoSeeder extends Seeder
@@ -64,6 +69,7 @@ class DemoSeeder extends Seeder
         $this->seedPaymentReceipts($numbers, $invoices, $users['accounts']);
         $this->seedVisits($customers, $users, $products);
         $this->seedTargets($users, $admin);
+        app(GradeService::class)->recalculate();
     }
 
     /**
@@ -245,7 +251,7 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * @return \Illuminate\Support\Collection<int, Product>
+     * @return Collection<int, Product>
      */
     private function seedProducts(Category $category)
     {
@@ -290,8 +296,8 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, Product>  $products
-     * @param  \Illuminate\Support\Collection<string, StorageLocation>  $locations
+     * @param  Collection<int, Product>  $products
+     * @param  Collection<string, StorageLocation>  $locations
      */
     private function seedStockBatches(
         StockService $stock,
@@ -364,7 +370,7 @@ class DemoSeeder extends Seeder
 
     /**
      * @param  array{head: User, sales1: User, sales2: User, agent: User}  $users
-     * @return \Illuminate\Support\Collection<int, Customer>
+     * @return Collection<int, Customer>
      */
     private function seedCustomers(array $users, PaymentTerm $term, User $admin)
     {
@@ -434,9 +440,9 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, Customer>  $customers
-     * @param  \Illuminate\Support\Collection<int, Product>  $products
-     * @return \Illuminate\Support\Collection<int, SalesOrder>
+     * @param  Collection<int, Customer>  $customers
+     * @param  Collection<int, Product>  $products
+     * @return Collection<int, SalesOrder>
      */
     private function seedSalesOrders(
         NumberSeriesService $numbers,
@@ -563,8 +569,8 @@ class DemoSeeder extends Seeder
     /**
      * Create dispatches + ~30 invoices for dispatched/invoiced/closed/partial orders.
      *
-     * @param  \Illuminate\Support\Collection<int, SalesOrder>  $orders
-     * @return \Illuminate\Support\Collection<int, Invoice>
+     * @param  Collection<int, SalesOrder>  $orders
+     * @return Collection<int, Invoice>
      */
     private function seedDispatchesAndInvoices(
         NumberSeriesService $numbers,
@@ -713,12 +719,12 @@ class DemoSeeder extends Seeder
             ));
         }
 
-        app(\App\Services\HrService::class)->ensureEmployees();
-        $driver = \App\Models\Employee::query()->where('user_id', $users['delivery']->id)->first();
+        app(HrService::class)->ensureEmployees();
+        $driver = Employee::query()->where('user_id', $users['delivery']->id)->first();
         if ($driver) {
             Dispatch::query()->where('status', DispatchStatus::POSTED)->orderBy('id')->limit(2)->update([
                 'assigned_employee_id' => $driver->id,
-                'delivery_status' => \App\Enums\DeliveryStatus::ASSIGNED->value,
+                'delivery_status' => DeliveryStatus::ASSIGNED->value,
                 'scheduled_on' => now()->toDateString(),
                 'slot' => 'Morning',
                 'driver_name' => $driver->name,
@@ -729,7 +735,7 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * @param  \Illuminate\Support\Collection|\Illuminate\Database\Eloquent\Collection  $lines
+     * @param  Collection|\Illuminate\Database\Eloquent\Collection  $lines
      */
     private function createInvoiceFromOrder(
         NumberSeriesService $numbers,
@@ -829,7 +835,7 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, Invoice>  $invoices
+     * @param  Collection<int, Invoice>  $invoices
      */
     private function seedPaymentReceipts(
         NumberSeriesService $numbers,
@@ -879,8 +885,8 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, Customer>  $customers
-     * @param  \Illuminate\Support\Collection<int, Product>  $products
+     * @param  Collection<int, Customer>  $customers
+     * @param  Collection<int, Product>  $products
      */
     private function seedVisits($customers, array $users, $products): void
     {

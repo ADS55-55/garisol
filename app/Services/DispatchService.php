@@ -31,17 +31,27 @@ class DispatchService
      *
      * @return list<array{batch_id:int,batch_no:string,qty:float,expiry_date:?string,location:string,fefo:true}>
      */
-    public function suggestFefo(int $productId, float $qty): array
+    public function suggestFefo(int $productId, float $qty, ?int $preferBatchId = null): array
     {
         $qty = max(0, $qty);
         if ($qty <= 0) {
             return [];
         }
 
+        $batches = $this->stock->fefoBatches($productId)->values();
+        if ($preferBatchId) {
+            $preferred = $batches->first(fn (StockBatch $batch) => (int) $batch->id === $preferBatchId);
+            if ($preferred) {
+                $batches = collect([$preferred])->concat(
+                    $batches->reject(fn (StockBatch $batch) => (int) $batch->id === $preferBatchId)
+                );
+            }
+        }
+
         $out = [];
         $remaining = $qty;
 
-        foreach ($this->stock->fefoBatches($productId) as $batch) {
+        foreach ($batches as $batch) {
             if ($remaining <= 0.0001) {
                 break;
             }

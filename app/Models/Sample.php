@@ -16,6 +16,7 @@ class Sample extends Model
         return [
             'qty' => 'decimal:3',
             'closed_at' => 'datetime',
+            'converted_to_order' => 'boolean',
         ];
     }
 

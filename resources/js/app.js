@@ -3,6 +3,7 @@ import './bootstrap';
 import { Livewire, Alpine } from '../../vendor/livewire/livewire/dist/livewire.esm';
 import Chart from 'chart.js/auto';
 import { mountDotField } from './dot-field';
+import './peak-card';
 import {
     Activity,
     ArrowLeft,
@@ -258,6 +259,34 @@ function themeChart(config) {
     });
     return next;
 }
+
+Alpine.data('peakKpi', (series, opt) => ({
+    value: Number(opt?.value) || 0,
+    card: null,
+    fmt(n) {
+        const raw = Number(n) || 0;
+        const neg = raw < 0;
+        const [rupees, paise] = Math.abs(raw).toFixed(2).split('.');
+        let grouped = rupees;
+        if (rupees.length > 3) {
+            grouped = rupees.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + rupees.slice(-3);
+        }
+        return (neg ? '-₹' : '₹') + grouped + '.' + paise;
+    },
+    boot() {
+        this.card = window.PeakCard?.mount(this.$el, {
+            accent: opt?.accent,
+            data: series || [],
+            labels: opt?.labels || [],
+            value: this.value,
+            fmt: (n) => this.fmt(n),
+        });
+    },
+    destroy() {
+        this.card?.destroy?.();
+        this.card = null;
+    },
+}));
 
 Alpine.data('grChart', (config) => ({
     chart: null,

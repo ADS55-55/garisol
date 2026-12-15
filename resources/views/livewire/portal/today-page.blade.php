@@ -23,7 +23,7 @@
         @endcan
     </div>
 
-    @if ($isInHouse && $target && $target['has_target'])
+    @if ($target && $target['has_target'])
         <article class="gr-card" style="margin-bottom:14px">
             <div class="gr-between" style="margin-bottom:8px">
                 <div class="gr-kpi-label">Target · {{ now()->format('F') }}</div>
@@ -34,8 +34,6 @@
             <div style="margin-top:8px">Collected <b>{{ format_inr($target['collected_actual']) }}</b> / {{ format_inr($target['collected_target']) }} · {{ $target['collected_pct'] }}%</div>
             <div class="gr-quiet">Need {{ format_inr($target['collected_run_rate_needed']) }} a day</div>
         </article>
-    @elseif (! $isInHouse)
-        <article class="gr-card" style="margin-bottom:14px"><p class="gr-muted" style="margin:0">Agents are not given a monthly target.</p></article>
     @endif
 
     <article class="gr-card" style="margin-bottom:14px">

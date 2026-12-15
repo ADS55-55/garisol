@@ -15,8 +15,8 @@
         body {
             margin: 0;
             padding: 32px;
-            color: var(--ink);
-            font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+        color: #1a1f1c;
+        font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
             font-size: 13px;
             line-height: 1.45;
             background: #fff;
@@ -55,16 +55,15 @@
 </head>
 <body>
 <div class="sheet">
-    <div class="toolbar">
-        <a href="{{ route('ops.dispatch') }}">← Queue</a>
-        <a href="{{ route('ops.orders.show', $order) }}">Order</a>
-        @can('create', App\Models\Invoice::class)
-            @if ($dispatch->invoices->isEmpty())
-                <a href="{{ route('ops.invoices.create', $dispatch) }}" class="primary" style="background:#1f7a4c;border-color:#1f7a4c;color:#fff">Create invoice</a>
+    @unless ($forPdf ?? false)
+        <div class="toolbar">
+            @if ($order)
+                <a href="{{ route('ops.orders.show', $order) }}">Order</a>
             @endif
-        @endcan
-        <button type="button" class="primary" onclick="window.print()">Print challan</button>
-    </div>
+            <a href="{{ route('ops.dispatch.challan.pdf', $dispatch) }}">Download</a>
+            <button type="button" class="primary" onclick="window.print()">Print</button>
+        </div>
+    @endunless
 
     @if (!empty($company['logo']))
         <img src="{{ asset('storage/'.$company['logo']) }}" alt="" style="height:42px;display:block;margin-bottom:8px">
@@ -72,30 +71,32 @@
     <div class="eyebrow">{{ $company['legal_name'] ?? $company['name'] ?? 'Garrisol' }}</div>
     <h1>Delivery Challan</h1>
     <div class="mono" style="margin-top:6px;font-size:15px;font-weight:600">{{ $dispatch->dispatch_number }}</div>
-    <div style="color:var(--muted);margin-top:4px">
+    <div style="color:#5a635e;margin-top:4px">
         {{ $company['address'] ?? '' }}
         @if (!empty($company['gstin'])) · GSTIN {{ $company['gstin'] }} @endif
         · State {{ $company['state_code'] ?? '33' }}
     </div>
 
-    <div class="meta">
-        <div class="box">
+    <table style="width:100%;margin:22px 0 28px;border-collapse:separate;border-spacing:16px 0">
+        <tr>
+        <td class="box" style="width:55%;vertical-align:top">
             <div class="label">Deliver to</div>
             <div style="font-weight:700;font-size:15px">{{ $customer?->name }}</div>
             <div>{{ $customer?->address }}</div>
             <div>{{ $customer?->city }} @if($customer?->gstin)· GSTIN {{ $customer->gstin }}@endif</div>
             <div style="margin-top:8px">Contact {{ $customer?->contact_name }} · {{ $customer?->phone }}</div>
-        </div>
-        <div class="box">
-            <div style="display:grid;gap:8px">
+        </td>
+        <td class="box" style="vertical-align:top">
                 <div><div class="label">Challan date</div><div class="mono">{{ $dispatch->dispatch_date?->format('d M Y') }}</div></div>
                 <div><div class="label">Sales order</div><div class="mono">{{ $order?->so_number }}</div></div>
                 <div><div class="label">Vehicle</div><div>{{ $dispatch->vehicle_no ?: '—' }}</div></div>
                 <div><div class="label">E-way bill</div><div class="mono">{{ $dispatch->eway_bill_no ?: '—' }}</div></div>
-                <div><div class="label">Driver</div><div>{{ $dispatch->driver_name ?: '—' }}</div></div>
-            </div>
-        </div>
-    </div>
+                <div><div class="label">Transporter</div><div>{{ $dispatch->transporter ?: '—' }}</div></div>
+                <div><div class="label">Driver</div><div>{{ $dispatch->driver_name ?: '—' }}@if ($dispatch->driver_phone) · {{ $dispatch->driver_phone }}@endif</div></div>
+                <div><div class="label">Time</div><div class="mono">{{ $dispatch->dispatched_at?->timezone('Asia/Kolkata')->format('d M Y, H:i') ?: '—' }}</div></div>
+        </td>
+        </tr>
+    </table>
 
     <table>
         <thead>

@@ -4,6 +4,7 @@ namespace App\Livewire\Inventory;
 
 use App\Models\StockBatch;
 use App\Models\StockMovement;
+use App\Models\Warehouse;
 use App\Services\Settings;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -19,6 +20,12 @@ class BatchesPage extends Component
     #[Url]
     public string $query = '';
 
+    #[Url(except: '')]
+    public string $warehouse = '';
+
+    #[Url(except: null)]
+    public ?int $selected = null;
+
     public int $labelCopies = 1;
 
     public function mount(): void
@@ -33,35 +40,34 @@ class BatchesPage extends Component
     {
         $nearDays = (int) app(Settings::class)->inventory()['near_expiry_days'];
         $term = trim($this->query);
-        $batches = collect();
-        $trace = collect();
+        $batches = StockBatch::query()
+            ->with(['product.unit', 'location.warehouse', 'grn.supplier', 'packs'])
+            ->when($this->warehouse !== '', fn ($q) => $q->whereHas('location', fn ($location) => $location->where('warehouse_id', $this->warehouse)))
+            ->when($term !== '', fn ($q) => $q->where('batch_no', 'like', '%'.$term.'%'))
+            ->orderByDesc('id')
+            ->limit(80)
+            ->get();
 
-        if ($term !== '') {
-            $batches = StockBatch::query()
-                ->with(['product.unit', 'location.warehouse', 'grn.supplier', 'packs'])
-                ->where(function ($q) use ($term) {
-                    $q->where('batch_no', $term)
-                        ->orWhere('batch_no', 'like', '%'.$term.'%');
-                })
-                ->orderBy('batch_no')
-                ->limit(12)
-                ->get();
-
-            if ($batches->isNotEmpty()) {
-                $exact = $batches->firstWhere('batch_no', $term);
-                $focus = $exact ? $batches->where('batch_no', $exact->batch_no)->values() : $batches->take(1);
-                $trace = StockMovement::query()
-                    ->with(['by', 'refEntity', 'batch.location'])
-                    ->whereIn('batch_id', $focus->pluck('id'))
-                    ->orderBy('created_at')
-                    ->orderBy('id')
-                    ->get();
-                $batches = $focus;
-            }
-        }
-
-        $primary = $batches->first();
+        $primary = $this->selected ? $batches->firstWhere('id', $this->selected) : null;
+        $trace = $primary
+            ? StockMovement::query()
+                ->with(['by', 'refEntity', 'batch.location'])
+                ->where('batch_id', $primary->id)
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->get()
+            : collect();
         $copies = max(1, min(40, $this->labelCopies));
+        $available = (float) $batches->sum('qty_available');
+        $quarantine = (float) $batches->sum('qty_quarantine');
+        $near = $batches->filter(function (StockBatch $batch) use ($nearDays) {
+            if (! $batch->expiry_date) {
+                return false;
+            }
+            $days = (int) now()->startOfDay()->diffInDays($batch->expiry_date->copy()->startOfDay(), false);
+
+            return $days >= 0 && $days <= $nearDays;
+        })->count();
 
         return view('livewire.inventory.batches-page', [
             'batches' => $batches,
@@ -70,6 +76,10 @@ class BatchesPage extends Component
             'nearDays' => $nearDays,
             'copies' => $copies,
             'barcode' => $primary ? $this->barcodeSvg($primary->batch_no) : '',
+            'warehouses' => Warehouse::query()->orderBy('name')->get(),
+            'availableQty' => $available,
+            'quarantineQty' => $quarantine,
+            'nearCount' => $near,
         ])->layoutData(['workspace' => $this->workspace, 'title' => 'Batches & Barcodes']);
     }
 

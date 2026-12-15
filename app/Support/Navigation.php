@@ -117,9 +117,8 @@ class Navigation
                     ['label' => 'Cash Sale', 'route' => 'ops.invoices', 'icon' => 'banknote', 'permission' => 'invoices.create', 'params' => ['cash_sale' => 1], 'active' => 'ops.invoices*'],
                 ]],
                 ['label' => 'Dispatch', 'items' => [
-                    ['label' => 'Dispatch Queue', 'route' => 'ops.dispatch', 'icon' => 'truck', 'permission' => 'dispatch.view', 'active' => ['ops.dispatch', 'ops.dispatch.create', 'ops.dispatch.challan'], 'unless' => ['create']],
-                    ['label' => 'Create Dispatch', 'route' => 'ops.dispatch', 'icon' => 'package-plus', 'permission' => 'dispatch.create', 'params' => ['create' => 1], 'active' => 'ops.dispatch'],
-                    ['label' => 'Dispatch History', 'route' => 'ops.dispatch-history', 'icon' => 'history', 'permission' => 'dispatch.view'],
+                    ['label' => 'Dispatch Queue', 'route' => 'ops.dispatch', 'icon' => 'truck', 'permission' => 'dispatch.view', 'active' => ['ops.dispatch', 'ops.dispatch.challan']],
+                    ['label' => 'Create Dispatch', 'route' => 'ops.dispatch.pick', 'icon' => 'package-plus', 'permission' => 'dispatch.create', 'active' => ['ops.dispatch.pick', 'ops.dispatch.create']],
                     ['label' => 'Deliveries', 'route' => 'ops.deliveries', 'icon' => 'map-pin', 'permission' => 'dispatch.view'],
                 ]],
             ],
@@ -182,7 +181,8 @@ class Navigation
             ],
             'CONTROL' => [
                 ['label' => null, 'items' => [
-                    ['label' => 'Masters', 'route' => 'control.masters', 'icon' => 'database', 'permission' => 'masters.view'],
+                    ['label' => 'Masters', 'route' => 'control.masters', 'icon' => 'database', 'permission' => 'masters.view', 'active' => 'control.masters*'],
+                    ['label' => 'Entities', 'route' => 'control.entities', 'icon' => 'building-2', 'permission' => 'masters.view', 'active' => 'control.entities'],
                     ['label' => 'Users & Roles', 'route' => 'control.users', 'icon' => 'user-cog', 'permission' => 'users.view', 'active' => 'control.users*'],
                     ['label' => 'Audit Log', 'route' => 'control.audit', 'icon' => 'scroll-text', 'permission' => 'audit.view'],
                     ['label' => 'Settings', 'route' => 'control.settings', 'icon' => 'settings', 'permission' => 'settings.view'],

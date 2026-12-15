@@ -27,7 +27,7 @@
         ['id' => 'visits', 'label' => 'Visits', 'route' => 'portal.visits', 'icon' => 'activity', 'match' => 'portal.visits'],
         ['id' => 'orders', 'label' => 'Orders', 'route' => 'portal.orders', 'icon' => 'file-text', 'match' => 'portal.orders*'],
     ];
-    if ($isInHouse && $user->can('targets.view')) {
+    if ($user->can('targets.view')) {
         $tabs[] = ['id' => 'targets', 'label' => 'Targets', 'route' => 'portal.targets', 'icon' => 'target', 'match' => 'portal.targets'];
     }
 @endphp

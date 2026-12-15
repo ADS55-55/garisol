@@ -8,6 +8,8 @@ class Category extends BusinessModel
     {
         return [
             'is_active' => 'boolean',
+            'gst_rate_pct' => 'decimal:2',
+            'pack_sizes' => 'array',
         ];
     }
 
@@ -24,6 +26,11 @@ class Category extends BusinessModel
     public function products()
     {
         return $this->hasMany(Product::class);
+    }
+
+    public function subProducts()
+    {
+        return $this->hasMany(Product::class, 'sub_category_id');
     }
 
     public function defaultUnit()

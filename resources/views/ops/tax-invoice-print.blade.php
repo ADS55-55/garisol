@@ -69,10 +69,12 @@
 @php
     $gstTotal = (float) $invoice->cgst + (float) $invoice->sgst + (float) $invoice->igst;
 @endphp
+@unless ($forPdf ?? false)
 <div class="toolbar">
     <a href="{{ route('ops.invoices.show', $invoice) }}">← Detail</a>
     <button type="button" class="primary" onclick="window.print()">Print / Save PDF</button>
 </div>
+@endunless
 
 <div class="paper">
     <div class="head">

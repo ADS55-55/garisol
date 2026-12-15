@@ -1,9 +1,8 @@
 <section class="gr-content so-page">
+    @if ($flash)
+        <div class="gr-flash">{{ $flash }}</div>
+    @endif
     <div class="so-head">
-        <div>
-            <h1 class="gr-heading" style="margin:0">Sales Orders</h1>
-            <p class="gr-subheading" style="margin:6px 0 0">Every placed order lands here. Hard-blocked ones wait on approvals.</p>
-        </div>
         @can('create', App\Models\SalesOrder::class)
             <a href="{{ route('ops.orders.create') }}" class="gr-btn primary so-new-btn">
                 <i data-lucide="plus"></i> New order
@@ -15,9 +14,7 @@
         @foreach ($statusOptions as $option)
             @php
                 $active = $activeStatus === $option['key'];
-                $url = $option['key'] === 'all'
-                    ? route('ops.orders')
-                    : route('ops.orders', ['status' => $option['key']]);
+                $url = route('ops.orders', ['status' => $option['key']]);
             @endphp
             <a href="{{ $url }}" class="leads-kpi {{ $active ? 'is-active' : '' }} tone-{{ $option['tone'] }}" wire:navigate>
                 <div class="leads-kpi-top">
@@ -34,9 +31,7 @@
         <div class="leads-filter-row">
             @foreach ($statusOptions as $option)
                 @php
-                    $url = $option['key'] === 'all'
-                        ? route('ops.orders')
-                        : route('ops.orders', ['status' => $option['key']]);
+                $url = route('ops.orders', ['status' => $option['key']]);
                 @endphp
                 <a
                     href="{{ $url }}"
@@ -68,6 +63,7 @@
                     <th>Progress</th>
                     <th class="gr-sortable" wire:click="sortBy('status')">Status</th>
                     <th class="gr-sortable" wire:click="sortBy('grand_total')">Total</th>
+                    <th></th>
                 </tr>
             </thead>
             <tbody>
@@ -80,28 +76,49 @@
                             default => 'all',
                         };
                         $statusLabel = str_replace('_', ' ', $order->status?->value ?? '—');
+                        $rowUrl = route('ops.orders.show', $order);
                     @endphp
                     <tr
                         wire:key="so-{{ $order->id }}"
                         class="so-row"
-                        onclick="window.location='{{ route('ops.orders.show', $order) }}'"
+                        onclick="window.location='{{ $rowUrl }}'"
                     >
                         <td class="gr-mono">
-                            <a href="{{ route('ops.orders.show', $order) }}" class="so-code" onclick="event.stopPropagation()">{{ $order->so_number }}</a>
+                            <a href="{{ $rowUrl }}" class="so-code" onclick="event.stopPropagation()">{{ $order->so_number }}</a>
                         </td>
                         <td>
                             <div class="so-customer">{{ $order->customer?->name ?? '—' }}</div>
                             <div class="gr-mono gr-quiet" style="font-size:11px">{{ $order->customer?->customer_code }}</div>
+                            @if ($order->invoices->isNotEmpty())
+                                <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:6px">
+                                    @foreach ($order->invoices as $invoice)
+                                        <a href="{{ route('ops.invoices.show', $invoice) }}" class="gr-mono" style="font-size:11px;color:var(--green-light)" onclick="event.stopPropagation()">{{ $invoice->invoice_number }}</a>
+                                    @endforeach
+                                </div>
+                            @endif
                         </td>
                         <td>{{ $order->order_date?->format('d M Y') }}</td>
                         <td><span class="cust-owner">{{ $order->owner?->name ?? '—' }}</span></td>
                         <td><x-order-stepper :order="$order" /></td>
                         <td><span class="cust-status tone-{{ $statusTone }}">{{ $statusLabel }}</span></td>
                         <td class="cust-money">{{ format_inr($order->grand_total) }}</td>
+                        <td onclick="event.stopPropagation()">
+                            @php
+                                $firstApproval = $order->approvalRequests->first(fn ($request) => $request->status === \App\Enums\ApprovalStatus::PENDING_L1);
+                                $withAdmin = $order->status === \App\Enums\SalesOrderStatus::PENDING_APPROVAL
+                                    && ! $firstApproval
+                                    && $order->approvalRequests->contains(fn ($request) => $request->status === \App\Enums\ApprovalStatus::PENDING_L2);
+                            @endphp
+                            @if ($firstApproval && auth()->user()?->can('approve', $firstApproval))
+                                <button type="button" class="gr-btn sm primary" wire:click="approveFirst({{ $order->id }})" onclick="event.stopPropagation()">Approve</button>
+                            @elseif ($withAdmin)
+                                <span class="gr-quiet">With admin</span>
+                            @endif
+                        </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="cust-empty">
+                        <td colspan="8" class="cust-empty">
                             No orders
                             @if ($activeStatus !== 'all')
                                 in this view

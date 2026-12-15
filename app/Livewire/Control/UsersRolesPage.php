@@ -7,13 +7,15 @@ use App\Http\Requests\Control\StoreUserRequest;
 use App\Http\Requests\Control\SyncRolePermissionsRequest;
 use App\Http\Requests\Control\UpdateUserRequest;
 use App\Livewire\Concerns\WithDataTable;
-use App\Models\OrgUnit;
+use App\Models\Employee;
 use App\Models\User;
-use App\Enums\OrgUnitType;
+use App\Services\AuditService;
+use App\Support\WorkspaceAccess;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -21,6 +23,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 #[Layout('layouts.garrisol')]
 #[Title('Users & Roles')]
@@ -49,6 +52,16 @@ class UsersRolesPage extends Component
 
     public string $roleFilter = '';
 
+    #[Url(except: 'admin')]
+    public string $people = 'admin';
+
+    public string $accountKind = 'admin';
+
+    public ?string $openWorkspace = null;
+
+    /** @var list<string> */
+    public array $access = [];
+
     public string $activeFilter = 'active';
 
     public string $roleName = '';
@@ -65,8 +78,79 @@ class UsersRolesPage extends Component
         }
         $this->sortField = 'name';
         $this->sortDirection = 'asc';
+        if (! in_array($this->people, ['super', 'admin', 'in_house', 'sales', 'agency'], true)) {
+            $this->people = 'admin';
+        }
         $this->resetUserForm();
         $this->loadRolePermissions();
+    }
+
+    public function setPeople(string $people): void
+    {
+        $this->people = in_array($people, ['super', 'admin', 'in_house', 'sales', 'agency'], true) ? $people : 'admin';
+        $this->tab = 'users';
+        $this->resetPage();
+    }
+
+    public function setAccountKind(string $kind): void
+    {
+        $allowed = ['admin', 'in_house', 'sales', 'agency'];
+        if ($this->actorIsSuperAdmin()) {
+            $allowed[] = 'super';
+        }
+        if (! in_array($kind, $allowed, true)) {
+            return;
+        }
+        $this->accountKind = $kind;
+    }
+
+    public function updatedUserFormEmployeeId($value): void
+    {
+        if (! $value) {
+            return;
+        }
+
+        $employee = Employee::query()->with(['department', 'branch', 'manager.user'])->find($value);
+        if (! $employee) {
+            return;
+        }
+
+        $this->userForm['name'] = $employee->name;
+        $this->userForm['phone'] = $employee->phone;
+        $this->userForm['employee_code'] = $employee->employee_code;
+        $this->userForm['department_id'] = $employee->department_id;
+        $this->userForm['designation_id'] = $employee->designation_id;
+        $this->userForm['branch_id'] = $employee->branch_id;
+        $this->userForm['joining_date'] = $employee->date_of_joining?->toDateString();
+        $this->userForm['reporting_manager_id'] = $employee->manager?->user_id;
+        if (filled($employee->email)) {
+            $this->userForm['email'] = $employee->email;
+        }
+    }
+
+    public function openWorkspacePanel(string $workspaceId): void
+    {
+        $this->openWorkspace = $this->openWorkspace === $workspaceId ? null : $workspaceId;
+    }
+
+    public function toggleWorkspace(string $workspaceId): void
+    {
+        $permissions = WorkspaceAccess::permissionsFor($workspaceId);
+        if (WorkspaceAccess::workspaceIsComplete($workspaceId, $this->access)) {
+            $this->access = array_values(array_diff($this->access, $permissions));
+        } else {
+            $this->access = array_values(array_unique([...$this->access, ...$permissions]));
+        }
+        $this->openWorkspace = $workspaceId;
+    }
+
+    public function toggleAccess(string $permission): void
+    {
+        if (in_array($permission, $this->access, true)) {
+            $this->access = array_values(array_diff($this->access, [$permission]));
+        } else {
+            $this->access[] = $permission;
+        }
     }
 
     public function setTab(string $tab): void
@@ -87,8 +171,10 @@ class UsersRolesPage extends Component
         $this->resetValidation();
         $this->flash = '';
         $this->editingUserId = null;
+        $this->accountKind = 'admin';
+        $this->openWorkspace = null;
+        $this->access = [];
         $this->resetUserForm();
-        $this->userForm['employee_code'] = $this->nextEmployeeCode($this->userForm['user_type']);
         $this->showUserModal = true;
     }
 
@@ -108,6 +194,13 @@ class UsersRolesPage extends Component
         $this->resetValidation();
         $this->flash = '';
         $this->editingUserId = $user->id;
+        $this->accountKind = $this->kindFor($user);
+        if ($user->user_type === UserType::ADMIN) {
+            abort_unless($this->actorIsSuperAdmin(), 403);
+        }
+        $this->openWorkspace = null;
+        $this->access = $user->getAllPermissions()->pluck('name')->unique()->values()->all();
+        $employee = Employee::query()->where('user_id', $user->id)->first();
         $this->userForm = [
             'id' => $user->id,
             'name' => $user->name,
@@ -126,6 +219,7 @@ class UsersRolesPage extends Component
             'designation_id' => $user->designation_id,
             'branch_id' => $user->branch_id,
             'hr_profile_id' => $user->hr_profile_id,
+            'employee_id' => $employee?->id,
             'is_active' => $user->is_active,
             'role' => $user->getRoleNames()->first() ?? $user->user_type?->value,
         ];
@@ -140,40 +234,87 @@ class UsersRolesPage extends Component
         }
     }
 
-    public function saveUser(): void
+    public function saveUser(AuditService $audit): void
     {
+        $isAgency = $this->accountKind === 'agency';
+        $isSuper = $this->accountKind === 'super';
+        $existing = $this->editingUserId ? User::findOrFail($this->editingUserId) : null;
+        if ($isSuper || $existing?->user_type === UserType::ADMIN) {
+            abort_unless($this->actorIsSuperAdmin(), 403);
+        }
+
+        if ($isAgency) {
+            Validator::make($this->userForm, [
+                'agency_name' => ['required', 'string', 'max:160'],
+                'commission_pct' => ['required', 'numeric', 'min:0', 'max:100'],
+                'territory' => ['required', 'string', 'max:120'],
+                'agreement_valid_till' => ['required', 'date'],
+            ])->validate();
+        } elseif (! $isSuper) {
+            Validator::make($this->userForm, [
+                'employee_id' => ['required', 'exists:employees,id'],
+            ], [
+                'employee_id.required' => 'Choose the employee this login belongs to.',
+            ])->validate();
+            $this->assertEmployeeIsFree((int) $this->userForm['employee_id'], $existing?->id);
+        }
+
         $payload = $this->userForm;
+        $employeeId = ($isAgency || $isSuper) ? null : ($payload['employee_id'] ?? null);
+        unset($payload['employee_id']);
         $payload['is_active'] = (bool) ($payload['is_active'] ?? true);
-        foreach (['reporting_manager_id', 'department_id', 'designation_id', 'branch_id', 'hr_profile_id', 'joining_date', 'agreement_valid_till'] as $key) {
+        $payload['user_type'] = match ($this->accountKind) {
+            'super' => UserType::ADMIN->value,
+            'agency' => UserType::AGENT->value,
+            'in_house' => UserType::IN_HOUSE_SALES->value,
+            'sales' => UserType::SALES_HEAD->value,
+            default => UserType::MANAGEMENT->value,
+        };
+        $payload['role'] = $isSuper ? 'ADMIN' : $this->accessRole();
+        foreach (['reporting_manager_id', 'department_id', 'designation_id', 'branch_id', 'hr_profile_id', 'joining_date', 'agreement_valid_till', 'commission_pct'] as $key) {
             if (($payload[$key] ?? '') === '') {
                 $payload[$key] = null;
             }
         }
+        if ($isAgency) {
+            $payload['department_id'] = null;
+            $payload['designation_id'] = null;
+            $payload['branch_id'] = null;
+            $payload['reporting_manager_id'] = null;
+            $payload['joining_date'] = null;
+        } else {
+            $payload['agency_name'] = null;
+            $payload['commission_pct'] = null;
+            $payload['territory'] = null;
+            $payload['agreement_valid_till'] = null;
+        }
         if (blank($payload['employee_code'] ?? null)) {
-            $payload['employee_code'] = $this->nextEmployeeCode($payload['user_type'] ?? UserType::EMPLOYEE->value);
+            $payload['employee_code'] = $this->nextEmployeeCode($payload['user_type']);
         }
 
-        if ($this->editingUserId) {
-            $user = User::findOrFail($this->editingUserId);
-            $this->authorize('update', $user);
-            $request = new UpdateUserRequest;
-            $validated = Validator::make($payload, $request->rules())->validate();
+        if ($existing) {
+            $this->authorize('update', $existing);
+            $before = $this->userSnapshot($existing);
+            $validated = Validator::make($payload, (new UpdateUserRequest)->rules())->validate();
             if (blank($validated['password'] ?? null)) {
                 unset($validated['password']);
             }
             $role = $validated['role'];
             unset($validated['role'], $validated['id']);
-            $user->update($validated);
-            $user->syncRoles([$role]);
+            $existing->update($validated);
+            $this->applyAccess($existing, $role, $isSuper);
+            $this->linkEmployee($existing, $employeeId ? (int) $employeeId : null);
+            $audit->logModel('user.updated', $existing->fresh(), $before, $this->userSnapshot($existing->fresh()));
             $this->flash = 'User updated.';
         } else {
             $this->authorize('create', User::class);
-            $request = new StoreUserRequest;
-            $validated = Validator::make($payload, $request->rules())->validate();
+            $validated = Validator::make($payload, (new StoreUserRequest)->rules())->validate();
             $role = $validated['role'];
             unset($validated['role']);
             $user = User::create($validated);
-            $user->syncRoles([$role]);
+            $this->applyAccess($user, $role, $isSuper);
+            $this->linkEmployee($user, $employeeId ? (int) $employeeId : null);
+            $audit->logModel('user.created', $user->fresh(), null, $this->userSnapshot($user->fresh()));
             $this->flash = 'User created.';
         }
 
@@ -191,8 +332,16 @@ class UsersRolesPage extends Component
             return;
         }
 
+        $wasActive = $user->is_active;
         $user->is_active = ! $user->is_active;
         $user->save();
+
+        app(AuditService::class)->logModel(
+            $user->is_active ? 'user.activated' : 'user.deactivated',
+            $user,
+            ['is_active' => $wasActive],
+            ['is_active' => $user->is_active],
+        );
 
         if (! $user->is_active) {
             DB::table('sessions')->where('user_id', $user->id)->delete();
@@ -210,6 +359,7 @@ class UsersRolesPage extends Component
         $temporary = Str::password(12);
         $user->forceFill(['password' => $temporary])->save();
         DB::table('sessions')->where('user_id', $user->id)->delete();
+        app(AuditService::class)->log('user.password_reset', User::class, $user->id, null, ['reset' => true], module: 'Users', entityLabel: $user->email);
 
         $this->flash = "Temporary password for {$user->email}: {$temporary}";
     }
@@ -219,7 +369,7 @@ class UsersRolesPage extends Component
         $user = User::findOrFail($userId);
         $this->authorize('update', $user);
         DB::table('sessions')->where('user_id', $user->id)->delete();
-        app(\App\Services\AuditService::class)->log('logout', User::class, $user->id, null, ['forced' => true], module: 'Users', entityLabel: $user->email);
+        app(AuditService::class)->log('logout', User::class, $user->id, null, ['forced' => true], module: 'Users', entityLabel: $user->email);
         $this->flash = "Signed {$user->name} out of every session.";
     }
 
@@ -243,7 +393,7 @@ class UsersRolesPage extends Component
         Validator::make(['name' => $name], ['name' => ['required', 'string', 'max:40', 'unique:roles,name']])->validate();
         $clone = Role::create(['name' => $name, 'guard_name' => 'web']);
         $clone->syncPermissions($source->permissions);
-        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
         $this->selectedRole = $name;
         $this->roleName = '';
         $this->loadRolePermissions();
@@ -295,10 +445,10 @@ class UsersRolesPage extends Component
         $role = Role::findByName($this->selectedRole);
         $before = $role->permissions->pluck('name')->sort()->values()->all();
         $role->syncPermissions($this->rolePermissions);
-        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
         $after = $role->fresh()->permissions->pluck('name')->sort()->values()->all();
 
-        app(\App\Services\AuditService::class)->log(
+        app(AuditService::class)->log(
             'permission_changed',
             'Spatie\\Permission\\Models\\Role',
             $role->id,
@@ -327,7 +477,11 @@ class UsersRolesPage extends Component
                         ->orWhere('employee_code', 'like', $term);
                 });
             })
-            ->when($this->typeFilter !== '', fn ($q) => $q->where('user_type', $this->typeFilter))
+            ->when($this->people === 'super', fn ($q) => $q->where('user_type', UserType::ADMIN))
+            ->when($this->people === 'admin', fn ($q) => $q->whereNotIn('user_type', [UserType::ADMIN, UserType::IN_HOUSE_SALES, UserType::SALES_HEAD, UserType::AGENT]))
+            ->when($this->people === 'in_house', fn ($q) => $q->where('user_type', UserType::IN_HOUSE_SALES))
+            ->when($this->people === 'sales', fn ($q) => $q->where('user_type', UserType::SALES_HEAD))
+            ->when($this->people === 'agency', fn ($q) => $q->where('user_type', UserType::AGENT))
             ->when($this->roleFilter !== '', fn ($q) => $q->whereHas('roles', fn ($role) => $role->where('name', $this->roleFilter)))
             ->when($this->activeFilter === 'active', fn ($q) => $q->where('is_active', true))
             ->when($this->activeFilter === 'inactive', fn ($q) => $q->where('is_active', false))
@@ -349,11 +503,18 @@ class UsersRolesPage extends Component
         return view('livewire.control.users-roles-page', [
             'users' => $users,
             'roles' => Role::orderBy('name')->get(),
-            'managers' => User::query()->whereIn('user_type', [UserType::ADMIN, UserType::MANAGEMENT, UserType::SALES_HEAD])->orderBy('name')->get(),
-            'departments' => OrgUnit::where('type', OrgUnitType::DEPARTMENT)->where('is_active', true)->orderBy('name')->get(),
-            'designations' => OrgUnit::where('type', OrgUnitType::DESIGNATION)->where('is_active', true)->orderBy('name')->get(),
-            'branches' => OrgUnit::where('type', OrgUnitType::BRANCH)->where('is_active', true)->orderBy('name')->get(),
-            'userTypes' => UserType::cases(),
+            'employees' => Employee::query()
+                ->with(['department', 'branch'])
+                ->where('status', 'active')
+                ->where(function ($query) {
+                    $query->whereNull('user_id');
+                    if ($this->editingUserId) {
+                        $query->orWhere('user_id', $this->editingUserId);
+                    }
+                })
+                ->orderBy('name')
+                ->get(),
+            'workspaces' => WorkspaceAccess::workspaces(),
             'groups' => $groups,
             'actions' => $actions,
             'permissionCount' => Permission::count(),
@@ -370,9 +531,9 @@ class UsersRolesPage extends Component
             'name' => '',
             'email' => '',
             'password' => '',
-            'user_type' => UserType::IN_HOUSE_SALES->value,
+            'user_type' => UserType::MANAGEMENT->value,
             'phone' => '',
-            'employee_code' => $this->nextEmployeeCode(UserType::IN_HOUSE_SALES->value),
+            'employee_code' => '',
             'reporting_manager_id' => null,
             'agency_name' => '',
             'commission_pct' => null,
@@ -384,7 +545,87 @@ class UsersRolesPage extends Component
             'branch_id' => null,
             'hr_profile_id' => null,
             'is_active' => true,
-            'role' => UserType::IN_HOUSE_SALES->value,
+            'employee_id' => null,
+            'role' => 'CUSTOM',
+        ];
+    }
+
+    private function actorIsSuperAdmin(): bool
+    {
+        $actor = auth()->user();
+
+        return $actor?->user_type === UserType::ADMIN || $actor?->hasRole('ADMIN');
+    }
+
+    private function kindFor(User $user): string
+    {
+        return match ($user->user_type) {
+            UserType::ADMIN => 'super',
+            UserType::IN_HOUSE_SALES => 'in_house',
+            UserType::SALES_HEAD => 'sales',
+            UserType::AGENT => 'agency',
+            default => 'admin',
+        };
+    }
+
+    private function accessRole(): string
+    {
+        $role = Role::findOrCreate('CUSTOM');
+        if ($role->permissions()->count() > 0) {
+            $role->syncPermissions([]);
+        }
+
+        return 'CUSTOM';
+    }
+
+    private function applyAccess(User $user, string $role, bool $keepAdmin): void
+    {
+        if ($keepAdmin) {
+            $user->syncRoles(['ADMIN']);
+
+            return;
+        }
+
+        $user->syncRoles([$role]);
+        $known = collect(WorkspaceAccess::workspaces())->flatMap(fn (array $workspace) => collect($workspace['items'])->pluck('permission'))->unique();
+        $permissions = collect($this->access)->intersect($known)->values()->all();
+        $user->syncPermissions($permissions);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    private function linkEmployee(User $user, ?int $employeeId): void
+    {
+        Employee::query()->where('user_id', $user->id)->when($employeeId, fn ($q) => $q->where('id', '!=', $employeeId))->update(['user_id' => null]);
+        if ($employeeId) {
+            Employee::query()->whereKey($employeeId)->update(['user_id' => $user->id]);
+        }
+    }
+
+    private function assertEmployeeIsFree(int $employeeId, ?int $userId): void
+    {
+        $taken = Employee::query()->whereKey($employeeId)->whereNotNull('user_id')->when($userId, fn ($q) => $q->where('user_id', '!=', $userId))->exists();
+        if ($taken) {
+            throw ValidationException::withMessages([
+                'employee_id' => 'That employee already has a login.',
+            ]);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function userSnapshot(User $user): array
+    {
+        return [
+            'name' => $user->name,
+            'email' => $user->email,
+            'user_type' => $user->user_type?->value,
+            'is_active' => (bool) $user->is_active,
+            'employee_code' => $user->employee_code,
+            'agency_name' => $user->agency_name,
+            'commission_pct' => $user->commission_pct,
+            'territory' => $user->territory,
+            'access' => $user->getAllPermissions()->pluck('name')->sort()->values()->all(),
         ];
     }
 

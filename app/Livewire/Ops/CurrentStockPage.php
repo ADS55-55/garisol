@@ -57,6 +57,10 @@ class CurrentStockPage extends Component
     #[Url]
     public string $segment = 'saleable';
 
+    /** @var string all|healthy|low|out */
+    #[Url(except: 'all')]
+    public string $stock = 'all';
+
     public ?int $historyProductId = null;
 
     public ?int $historyBatchId = null;
@@ -72,6 +76,9 @@ class CurrentStockPage extends Component
         abort_unless(auth()->user()->can('inventory.view'), 403);
         if ($incoming = request('q')) {
             $this->search = (string) $incoming;
+        }
+        if ($this->belowReorder) {
+            $this->stock = 'low';
         }
         $this->sortField = 'expiry_date';
         $this->sortDirection = 'asc';
@@ -121,6 +128,12 @@ class CurrentStockPage extends Component
     public function setSegment(string $segment): void
     {
         $this->segment = in_array($segment, ['saleable', 'sample', 'quarantine', 'all'], true) ? $segment : 'saleable';
+    }
+
+    public function setStock(string $stock): void
+    {
+        $this->stock = in_array($stock, ['all', 'healthy', 'low', 'out'], true) ? $stock : 'all';
+        $this->belowReorder = $this->stock === 'low';
     }
 
     public function openHistory(int $productId, ?int $batchId = null): void
@@ -226,32 +239,17 @@ class CurrentStockPage extends Component
             return $level > 0 && $qty < $level;
         })->keys();
 
-        $nearCount = $batches->filter(function (StockBatch $b) use ($today, $nearDays) {
-            if (! $b->expiry_date) {
+        $nearCount = $saleable->filter(function (StockBatch $b) use ($today, $nearDays) {
+            if (! $b->expiry_date || (float) $b->qty_available <= 0) {
                 return false;
             }
             $days = (int) $today->diffInDays($b->expiry_date->copy()->startOfDay(), false);
 
-            return $days >= 0 && $days <= $nearDays && ((float) $b->qty_available > 0 || (float) $b->qty_quarantine > 0);
+            return $days >= 0 && $days <= $nearDays;
         })->count();
 
-        $filtered = $batches->filter(function (StockBatch $b) use ($today, $nearDays) {
-            if ($this->segment === 'saleable' && $b->status !== StockBatchStatus::AVAILABLE) {
-                return false;
-            }
-            if ($this->segment === 'sample' && $b->status !== StockBatchStatus::HOLD) {
-                return false;
-            }
-            if ($this->segment === 'quarantine' && ! in_array($b->status, [StockBatchStatus::QUARANTINE, StockBatchStatus::HOLD, StockBatchStatus::EXPIRED], true) && (float) $b->qty_quarantine <= 0) {
-                return false;
-            }
-            if ($this->filterCategory !== '' && (string) $b->product?->category_id !== (string) $this->filterCategory) {
-                return false;
-            }
-            if ($this->filterGroup !== '' && (string) $b->product?->chemical_group_id !== (string) $this->filterGroup) {
-                return false;
-            }
-            if ($this->filterWarehouse !== '' && (string) $b->location?->warehouse_id !== (string) $this->filterWarehouse) {
+        $available = $batches->filter(function (StockBatch $b) use ($today, $nearDays) {
+            if ($b->status !== StockBatchStatus::AVAILABLE || (float) $b->qty_available <= 0) {
                 return false;
             }
             if ($this->expiring90 && $b->expiry_date) {
@@ -260,35 +258,65 @@ class CurrentStockPage extends Component
                     return false;
                 }
             }
-            if ($this->search !== '') {
-                $hay = mb_strtolower(trim(($b->product?->name ?? '').' '.($b->product?->item_code ?? '').' '.$b->batch_no));
-                if (! str_contains($hay, mb_strtolower($this->search))) {
-                    return false;
-                }
-            }
 
             return true;
         });
 
-        $groups = $filtered->groupBy('product_id')->map(function ($rows) {
-            $product = $rows->first()->product;
-            $saleRows = $rows->filter(fn (StockBatch $b) => $b->status === StockBatchStatus::AVAILABLE);
+        $productIds = $available->pluck('product_id')->merge(
+            Product::query()->where('is_active', true)->pluck('id')
+        )->unique()->filter();
+
+        $products = Product::query()
+            ->with(['chemicalGroup', 'category', 'unit'])
+            ->whereIn('id', $productIds)
+            ->get();
+
+        $byProduct = $available->groupBy('product_id');
+        $needle = mb_strtolower($this->search);
+
+        $scoped = $products->map(function (Product $product) use ($byProduct) {
+            $rows = $byProduct->get($product->id, collect())
+                ->sortBy(fn (StockBatch $b) => $b->expiry_date?->timestamp ?? PHP_INT_MAX)
+                ->values();
+            $saleableQty = (float) $rows->sum('qty_available');
 
             return [
                 'product' => $product,
-                'batches' => $rows->sortBy(fn (StockBatch $b) => $b->expiry_date?->timestamp ?? PHP_INT_MAX)->values(),
-                'saleable' => (float) $saleRows->sum('qty_available'),
-                'value' => (float) $saleRows->sum(fn (StockBatch $b) => (float) $b->qty_available * (float) $b->unit_cost),
+                'batches' => $rows,
+                'saleable' => $saleableQty,
+                'value' => (float) $rows->sum(fn (StockBatch $b) => (float) $b->qty_available * (float) $b->unit_cost),
+                'status' => $this->stockStatus($saleableQty, (float) ($product->reorder_level ?? 0)),
             ];
-        })->sortBy(fn (array $g) => $g['product']?->name ?? '')->values();
+        })->filter(function (array $group) use ($needle) {
+            $product = $group['product'];
+            if ($this->filterGroup !== '' && (string) $product?->chemical_group_id !== $this->filterGroup) {
+                return false;
+            }
+            if ($this->filterCategory !== '' && (string) $product?->category_id !== $this->filterCategory) {
+                return false;
+            }
+            if ($needle === '') {
+                return true;
+            }
+            $hay = mb_strtolower(trim(
+                ($product?->name ?? '').' '.($product?->item_code ?? '').' '.
+                $group['batches']->pluck('batch_no')->implode(' ')
+            ));
 
-        if ($this->belowReorder) {
-            $groups = $groups->filter(function (array $g) {
-                $level = (float) ($g['product']?->reorder_level ?? 0);
+            return str_contains($hay, $needle);
+        })->values();
 
-                return $level > 0 && $g['saleable'] < $level;
-            })->values();
-        }
+        $counts = [
+            'all' => $scoped->count(),
+            'healthy' => $scoped->where('status', 'healthy')->count(),
+            'low' => $scoped->where('status', 'low')->count(),
+            'out' => $scoped->where('status', 'out')->count(),
+        ];
+
+        $groups = $scoped
+            ->when($this->stock !== 'all', fn ($rows) => $rows->where('status', $this->stock))
+            ->sortBy(fn (array $g) => $g['product']?->name ?? '')
+            ->values();
 
         $history = null;
         if ($this->historyProductId) {
@@ -297,12 +325,14 @@ class CurrentStockPage extends Component
 
         return [
             'groups' => $groups,
+            'counts' => $counts,
             'nearDays' => $nearDays,
             'categories' => Category::orderBy('name')->get(),
             'chemicalGroups' => ChemicalGroup::orderBy('name')->get(),
             'warehouses' => Warehouse::orderBy('name')->get(),
             'kpis' => [
                 'value' => (float) $saleable->sum(fn (StockBatch $b) => (float) $b->qty_available * (float) $b->unit_cost),
+                'saleable_qty' => (float) $saleable->sum('qty_available'),
                 'skus' => $saleable->where('qty_available', '>', 0)->pluck('product_id')->unique()->count(),
                 'batches' => $saleable->where('qty_available', '>', 0)->count(),
                 'below' => $belowIds->count(),
@@ -314,6 +344,19 @@ class CurrentStockPage extends Component
             'history' => $history,
             'lowStockProductIds' => $belowIds,
         ];
+    }
+
+    private function stockStatus(float $qty, float $level): string
+    {
+        if ($qty <= 0) {
+            return 'out';
+        }
+
+        if ($level > 0 && $qty < $level) {
+            return 'low';
+        }
+
+        return 'healthy';
     }
 
     /**

@@ -121,17 +121,11 @@ class InvoiceService
                 $rate = (float) $row['rate'];
                 $gstPct = (float) $row['gst_rate_pct'];
                 $taxable = round($qty * $rate, 2);
-                $gst = round($taxable * $gstPct / 100, 2);
-
-                if ($intraState) {
-                    $cgst = round($gst / 2, 2);
-                    $sgst = round($gst - $cgst, 2);
-                    $igst = 0.0;
-                } else {
-                    $cgst = 0.0;
-                    $sgst = 0.0;
-                    $igst = $gst;
-                }
+                $tax = OrderService::applyTax($taxable, $gstPct, $order->tax_mode, $intraState);
+                $gstPct = $tax['pct'];
+                $cgst = $tax['cgst'];
+                $sgst = $tax['sgst'];
+                $igst = $tax['igst'];
 
                 $lineTotal = round($taxable + $cgst + $sgst + $igst, 2);
                 $builtLines[] = [
@@ -421,16 +415,11 @@ class InvoiceService
                 $rate = (float) $line->rate;
                 $gstPct = (float) $line->gst_rate_pct;
                 $taxable = round($want * $rate, 2);
-                $gst = round($taxable * $gstPct / 100, 2);
-                if ($intraState) {
-                    $cgst = round($gst / 2, 2);
-                    $sgst = round($gst - $cgst, 2);
-                    $igst = 0.0;
-                } else {
-                    $cgst = 0.0;
-                    $sgst = 0.0;
-                    $igst = $gst;
-                }
+                $tax = OrderService::applyTax($taxable, $gstPct, $order->tax_mode, $intraState);
+                $gstPct = $tax['pct'];
+                $cgst = $tax['cgst'];
+                $sgst = $tax['sgst'];
+                $igst = $tax['igst'];
                 $builtLines[] = [
                     'so_line_id' => $line->id,
                     'product_id' => $line->product_id,

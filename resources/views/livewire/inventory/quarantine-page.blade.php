@@ -1,17 +1,26 @@
 <section class="gr-content">
-    <div class="inv-head">
-        <div>
-            <h1 class="gr-heading">Quarantine & Hold</h1>
-            <p class="gr-subheading">Stock that cannot be sold until someone decides. Excluded from dispatch.</p>
-        </div>
-    </div>
-    <x-inv-links
-        :uses="['GRN rejections', 'Customer returns', 'Expiry check']"
-        :feeds="['OPS Dispatch (excluded)', 'CMD Approvals (write-off)', 'CMD Action inbox']"
-    />
     @if ($flash)
         <div class="gr-flash">{{ $flash }}</div>
     @endif
+
+    <div class="inv-filters">
+        <label>
+            <span>Warehouse</span>
+            <select class="gr-input" wire:model.live="warehouse">
+                <option value="">All</option>
+                @foreach ($warehouses as $warehouse)
+                    <option value="{{ $warehouse->id }}">{{ $warehouse->name }}</option>
+                @endforeach
+            </select>
+        </label>
+    </div>
+
+    <div class="gi-tiles inv-kpis">
+        <div class="gi-tile"><span>Lots</span><b>{{ $lotCount }}</b><small>Held right now</small></div>
+        <div class="gi-tile"><span>Quantity</span><b>{{ rtrim(rtrim(number_format($heldQty, 3, '.', ''), '0'), '.') ?: '0' }}</b><small>Across these lots</small></div>
+        <div class="gi-tile"><span>Warehouses</span><b>{{ $warehouseCount }}</b><small>Where it is sitting</small></div>
+        <div class="gi-tile {{ $expiredCount ? 'warn' : '' }}"><span>Expired</span><b>{{ $expiredCount }}</b><small>Cannot be released</small></div>
+    </div>
 
     <div class="gr-table-wrap">
         <table class="gr-table">
@@ -19,7 +28,9 @@
                 <tr>
                     <th>Batch</th>
                     <th>Product</th>
-                    <th>Quantity</th>
+                    <th>Warehouse</th>
+                    <th>Bin</th>
+                    <th class="num">Quantity</th>
                     <th>Why held</th>
                     <th>Source</th>
                     <th>Waiting</th>
@@ -36,8 +47,13 @@
                     @endphp
                     <tr wire:key="q-{{ $batch->id }}">
                         <td class="gr-mono">{{ $batch->batch_no }}</td>
-                        <td><b>{{ $batch->product?->name }}</b><div class="gr-quiet">{{ $batch->location?->warehouse?->name }} / {{ $batch->location?->bin_code }}</div></td>
-                        <td>{{ rtrim(rtrim(number_format($qty, 3, '.', ''), '0'), '.') }} {{ $unit }}</td>
+                        <td>
+                            <b>{{ $batch->product?->name }}</b>
+                            <div class="gr-quiet">{{ $batch->product?->item_code }}</div>
+                        </td>
+                        <td>{{ $batch->location?->warehouse?->name ?: '—' }}</td>
+                        <td>{{ $batch->location?->bin_code ?: '—' }}</td>
+                        <td class="num">{{ rtrim(rtrim(number_format($qty, 3, '.', ''), '0'), '.') }} {{ $unit }}</td>
                         <td><span class="gr-pill {{ $why === 'Expired' ? 'danger' : ($why === 'Hold' ? 'info' : 'warn') }}">{{ $why }}</span></td>
                         <td class="gr-muted">{{ $batch->grn?->grn_number ?: '—' }}</td>
                         <td>{{ $batch->updated_at?->diffForHumans(short: true) }}</td>
@@ -52,13 +68,11 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="gr-muted">Nothing is in quarantine or hold.</td></tr>
+                    <tr><td colspan="9" class="gr-muted">Nothing is in quarantine or hold.</td></tr>
                 @endforelse
             </tbody>
         </table>
     </div>
-
-    <p class="gr-quiet" style="margin-top:14px">Release needs a verification note and moves the quarantine quantity back to saleable. Write-off goes to STOCK_WRITEOFF approval and does not change stock until that approval is final. Expired stock cannot be released.</p>
 
     @if ($releaseId || $writeOffId || $returnId)
         <div class="gr-drawer-backdrop" style="pointer-events:none"></div>

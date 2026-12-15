@@ -3,59 +3,67 @@
         <div class="gr-flash">{{ $flash }}</div>
     @endif
 
-    <x-data-table-toolbar :search="$search" :per-page="$perPage">
+    <div class="ent-bar">
+        <input type="search" class="gr-input" placeholder="Search vendors…" wire:model.live.debounce.300ms="search">
         @can('create', App\Models\Supplier::class)
-            <button type="button" class="gr-btn primary" wire:click="openCreate">New supplier</button>
+            <button type="button" class="gr-btn primary" wire:click="openCreate">Add vendor</button>
         @endcan
-    </x-data-table-toolbar>
-
-    <div class="gr-table-wrap">
-        <table class="gr-table">
-            <thead>
-                <tr>
-                    <th class="gr-sortable" wire:click="sortBy('name')">Name</th>
-                    <th class="gr-sortable" wire:click="sortBy('gstin')">GSTIN</th>
-                    <th>Contact</th>
-                    <th>Terms</th>
-                    <th>Status</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse ($suppliers as $supplier)
-                    <tr>
-                        <td style="font-weight:600">{{ $supplier->name }}</td>
-                        <td class="gr-mono">{{ $supplier->gstin ?: '—' }}</td>
-                        <td>
-                            <div>{{ $supplier->contact_name ?: '—' }}</div>
-                            <div class="gr-quiet" style="font-size:11px">{{ $supplier->phone }}</div>
-                        </td>
-                        <td class="gr-muted">{{ $supplier->payment_terms ?: '—' }}</td>
-                        <td><span class="gr-pill {{ $supplier->is_active ? '' : 'danger' }}">{{ $supplier->is_active ? 'Active' : 'Off' }}</span></td>
-                        <td>
-                            <div class="gr-row" style="justify-content:flex-end">
-                                @can('update', $supplier)
-                                    <button type="button" class="gr-btn" wire:click="openEdit({{ $supplier->id }})">Edit</button>
-                                @endcan
-                                @can('delete', $supplier)
-                                    <button type="button" class="gr-btn danger" wire:click="delete({{ $supplier->id }})" wire:confirm="Deactivate this supplier?">Deactivate</button>
-                                @endcan
-                            </div>
-                        </td>
-                    </tr>
-                @empty
-                    <tr><td colspan="6" class="gr-muted">No suppliers.</td></tr>
-                @endforelse
-            </tbody>
-        </table>
     </div>
+
+    @if ($suppliers->isEmpty())
+        <div class="pm-empty"><b>No vendors yet.</b></div>
+    @else
+        <div class="ent-grid">
+            @foreach ($suppliers as $supplier)
+                @php
+                    $initials = collect(preg_split('/\s+/', trim($supplier->name)))->filter()->map(fn ($part) => strtoupper(substr($part, 0, 1)))->take(2)->join('');
+                @endphp
+                <article class="ent-card {{ $supplier->is_active ? '' : 'is-off' }}" wire:key="vendor-{{ $supplier->id }}">
+                    <div class="ent-card-top">
+                        <div class="ent-id">
+                            <span class="ent-ava">{{ $initials ?: 'V' }}</span>
+                            <div>
+                                <div class="ent-name">{{ $supplier->name }}</div>
+                                <div class="ent-meta">{{ $supplier->code ?: '—' }} · {{ $supplier->type?->label() ?? 'Vendor' }}</div>
+                            </div>
+                        </div>
+                        <span class="gr-pill {{ $supplier->is_active ? '' : 'danger' }}">{{ $supplier->is_active ? 'Active' : 'Inactive' }}</span>
+                    </div>
+                    <div class="ent-meta">
+                        @if ($supplier->contact_name || $supplier->phone)
+                            <div>{{ trim(($supplier->contact_name ?: '').($supplier->phone ? ' · '.$supplier->phone : '')) }}</div>
+                        @endif
+                        @if ($supplier->gstin || $supplier->pan)
+                            <div>{{ $supplier->gstin ? 'GSTIN '.$supplier->gstin : '' }}{{ $supplier->gstin && $supplier->pan ? ' · ' : '' }}{{ $supplier->pan ? 'PAN '.$supplier->pan : '' }}</div>
+                        @endif
+                        @if ($supplier->paymentTerm?->label || $supplier->payment_terms)
+                            <div>{{ $supplier->paymentTerm?->label ?: $supplier->payment_terms }}</div>
+                        @endif
+                        @if ($supplier->goods_category)
+                            <div>{{ $supplier->goods_category }}</div>
+                        @endif
+                    </div>
+                    <div class="ent-card-foot">
+                        @can('update', $supplier)
+                            <button type="button" class="gr-btn" wire:click="openEdit({{ $supplier->id }})">Edit</button>
+                        @endcan
+                        @can('delete', $supplier)
+                            @if ($supplier->is_active)
+                                <button type="button" class="gr-btn danger" wire:click="delete({{ $supplier->id }})" wire:confirm="Deactivate this vendor?">Deactivate</button>
+                            @endif
+                        @endcan
+                    </div>
+                </article>
+            @endforeach
+        </div>
+    @endif
     <x-data-table-pagination :paginator="$suppliers" />
 
     @if ($showModal)
         <div class="gr-modal-backdrop" wire:click.self="$set('showModal', false)">
             <div class="gr-modal">
                 <div class="gr-modal-head">
-                    <strong>{{ $editingId ? 'Edit supplier' : 'New supplier' }}</strong>
+                    <strong>{{ $editingId ? 'Edit vendor' : 'New vendor' }}</strong>
                     <button type="button" class="gr-icon-btn" wire:click="$set('showModal', false)"><i data-lucide="x"></i></button>
                 </div>
                 <div class="gr-modal-body" style="display:grid;gap:12px">

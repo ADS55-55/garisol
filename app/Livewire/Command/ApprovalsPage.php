@@ -5,6 +5,7 @@ namespace App\Livewire\Command;
 use App\Enums\ApprovalStatus;
 use App\Enums\ApprovalType;
 use App\Models\ApprovalRequest;
+use App\Models\Customer;
 use App\Services\ApprovalService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Attributes\Layout;
@@ -50,6 +51,8 @@ class ApprovalsPage extends Component
 
     public string $rejectReason = '';
 
+    public ?int $reviewId = null;
+
     public function mount(): void
     {
         $this->authorize('viewAny', ApprovalRequest::class);
@@ -85,6 +88,14 @@ class ApprovalsPage extends Component
         $this->flash = $request->fresh()->status === ApprovalStatus::APPROVED
             ? 'Approved and applied.'
             : 'Approved. It is now waiting on the next level.';
+        $this->reviewId = null;
+    }
+
+    public function openReview(int $id): void
+    {
+        $request = ApprovalRequest::query()->findOrFail($id);
+        $this->authorize('view', $request);
+        $this->reviewId = $request->id;
     }
 
     public function confirmReject(ApprovalService $approvals): void
@@ -116,7 +127,8 @@ class ApprovalsPage extends Component
         $counts = collect(ApprovalType::cases())->mapWithKeys(function (ApprovalType $type) use ($scoped) {
             return [$type->value => (clone $scoped)->where('type', $type)->count()];
         })->all();
-        $counts['ALL'] = array_sum($counts);
+        $counts['SALES'] = ($counts[ApprovalType::PRICE_VARIANCE->value] ?? 0) + ($counts[ApprovalType::CREDIT_BREACH->value] ?? 0);
+        $counts['ALL'] = array_sum($counts) - $counts['SALES'];
 
         $tabCounts = [
             'pending' => ApprovalRequest::query()->whereIn('status', [ApprovalStatus::PENDING_L1, ApprovalStatus::PENDING_L2])->count(),
@@ -129,7 +141,9 @@ class ApprovalsPage extends Component
         if ($this->level === '1' && in_array(ApprovalStatus::PENDING_L1, $statuses, true)) {
             $query->where('status', ApprovalStatus::PENDING_L1);
         }
-        if ($this->typeFilter !== 'ALL') {
+        if ($this->typeFilter === 'SALES') {
+            $query->whereIn('type', [ApprovalType::PRICE_VARIANCE, ApprovalType::CREDIT_BREACH]);
+        } elseif ($this->typeFilter !== 'ALL') {
             $query->where('type', $this->typeFilter);
         }
         if ($this->requester !== '') {
@@ -137,14 +151,14 @@ class ApprovalsPage extends Component
         }
         if ($this->customer !== '') {
             $like = '%'.$this->customer.'%';
-            $ids = \App\Models\Customer::query()
+            $ids = Customer::query()
                 ->where('name', 'like', $like)
                 ->orWhere('customer_code', 'like', $like)
                 ->pluck('id');
             $query->where(function ($q) use ($like, $ids) {
                 $q->where('payload->name', 'like', $like);
                 if ($ids->isNotEmpty()) {
-                    $q->orWhere(fn ($inner) => $inner->where('entity_type', \App\Models\Customer::class)->whereIn('entity_id', $ids));
+                    $q->orWhere(fn ($inner) => $inner->where('entity_type', Customer::class)->whereIn('entity_id', $ids));
                 }
             });
         }
@@ -160,9 +174,14 @@ class ApprovalsPage extends Component
             'items' => $query->paginate(12),
             'counts' => $counts,
             'tabCounts' => $tabCounts,
-            'types' => ApprovalType::cases(),
+            'types' => collect(ApprovalType::cases())
+                ->reject(fn (ApprovalType $type) => in_array($type, [ApprovalType::PRICE_VARIANCE, ApprovalType::CREDIT_BREACH], true))
+                ->values(),
             'approvals' => app(ApprovalService::class),
             'activeTab' => in_array($this->tab, ['approved', 'history'], true) ? 'approved' : (in_array($this->tab, ['rejected', 'sent_back'], true) ? $this->tab : 'pending'),
+            'review' => $this->reviewId
+                ? ApprovalRequest::query()->with('requestedBy')->find($this->reviewId)
+                : null,
         ])->layoutData([
             'workspace' => $this->workspace,
             'title' => 'Approvals',

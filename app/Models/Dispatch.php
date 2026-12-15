@@ -11,6 +11,7 @@ class Dispatch extends BusinessModel
     {
         return [
             'dispatch_date' => 'date',
+            'dispatched_at' => 'datetime',
             'scheduled_on' => 'date',
             'status' => DispatchStatus::class,
             'delivery_status' => DeliveryStatus::class,

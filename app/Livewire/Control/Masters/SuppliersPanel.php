@@ -88,12 +88,12 @@ class SuppliersPanel extends Component
             $supplier = Supplier::findOrFail($this->editingId);
             $this->authorize('update', $supplier);
             $supplier->update($validated);
-            $this->flash = 'Supplier updated.';
+            $this->flash = 'Vendor updated.';
         } else {
             $this->authorize('create', Supplier::class);
             $validated['code'] = $this->nextCode();
             $supplier = Supplier::create($validated);
-            $this->flash = 'Supplier created.';
+            $this->flash = 'Vendor added.';
         }
 
         if ($this->document) {
@@ -111,6 +111,7 @@ class SuppliersPanel extends Component
 
         $this->showModal = false;
         $this->resetForm();
+        $this->dispatch('vendors-updated');
     }
 
     public function delete(int $id): void
@@ -119,12 +120,14 @@ class SuppliersPanel extends Component
         $this->authorize('delete', $supplier);
         $supplier->is_active = false;
         $supplier->save();
-        $this->flash = 'Supplier deactivated.';
+        $this->flash = 'Vendor deactivated.';
+        $this->dispatch('vendors-updated');
     }
 
     public function render()
     {
         $suppliers = Supplier::query()
+            ->with('paymentTerm')
             ->when($this->search, function ($q) {
                 $term = '%'.$this->search.'%';
                 $q->where(fn ($inner) => $inner->where('name', 'like', $term)->orWhere('gstin', 'like', $term)->orWhere('phone', 'like', $term));

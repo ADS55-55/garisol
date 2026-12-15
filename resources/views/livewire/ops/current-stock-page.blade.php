@@ -1,85 +1,67 @@
-<section class="gr-content" x-data="{ all: false, open: {}, shut: {} }" x-on:keydown.escape.window="$wire.closeHistory()">
-    <div class="inv-head">
-        <div>
-            <h1 class="gr-heading">Current Stock</h1>
-            <p class="gr-subheading">Live stock by product, batch, pack size and location.</p>
-        </div>
-        <div class="inv-actions">
-            <button type="button" class="gr-btn" wire:click="exportStock"><i data-lucide="file-output"></i> Export</button>
-            <a class="gr-btn primary" href="{{ route('inv.inward') }}"><i data-lucide="plus"></i> New inward</a>
-        </div>
-    </div>
-
-    <x-inv-links
-        :uses="['CTRL Products', 'Warehouses & zones', 'Units']"
-        :feeds="['OPS Dispatch (batch pick)', 'CMD Inventory view', 'RPT Stock reports']"
-    />
-
+<section class="gr-content gi-page" x-data="{ all: false, open: {}, shut: {} }" x-on:keydown.escape.window="$wire.closeHistory()">
     @if ($flash)
         <div class="gr-flash">{{ $flash }}</div>
     @endif
 
-    <div class="inv-kpis">
-        <div class="gr-card inv-kpi">
-            <div class="gr-kpi-label">Stock value</div>
-            <div class="gr-kpi-value">{{ format_inr($kpis['value']) }}</div>
-            <div class="gr-quiet">Saleable, at landed cost</div>
+    <div class="leads-kpi-grid inv-stock-kpis">
+        <div class="leads-kpi tone-open">
+            <div class="leads-kpi-top">
+                <span class="leads-kpi-label">Products</span>
+                <span class="leads-kpi-icon"><i data-lucide="package"></i></span>
+            </div>
+            <div class="leads-kpi-value">{{ number_format($kpis['skus']) }}</div>
+            <div class="leads-kpi-foot">With saleable stock</div>
         </div>
-        <div class="gr-card inv-kpi">
-            <div class="gr-kpi-label">SKUs in stock</div>
-            <div class="gr-kpi-value">{{ $kpis['skus'] }}</div>
-            <div class="gr-quiet">{{ $kpis['batches'] }} batches live</div>
+        <div class="leads-kpi tone-converted">
+            <div class="leads-kpi-top">
+                <span class="leads-kpi-label">Saleable quantity</span>
+                <span class="leads-kpi-icon"><i data-lucide="boxes"></i></span>
+            </div>
+            <div class="leads-kpi-value">{{ rtrim(rtrim(number_format($kpis['saleable_qty'], 3, '.', ''), '0'), '.') }}</div>
+            <div class="leads-kpi-foot">{{ format_inr($kpis['value']) }} at cost</div>
         </div>
-        <div class="gr-card inv-kpi">
-            <div class="gr-kpi-label">Below reorder</div>
-            <div class="gr-kpi-value">{{ $kpis['below'] }}</div>
-            <div class="gr-quiet">Against product reorder level</div>
-        </div>
-        <div class="gr-card inv-kpi">
-            <div class="gr-kpi-label">Near expiry</div>
-            <div class="gr-kpi-value">{{ $kpis['near'] }}</div>
-            <div class="gr-quiet">Within {{ $nearDays }} days</div>
-        </div>
-        <div class="gr-card inv-kpi">
-            <div class="gr-kpi-label">Quarantine / hold</div>
-            <div class="gr-kpi-value">{{ rtrim(rtrim(number_format($kpis['quarantine_qty'], 3, '.', ''), '0'), '.') }}</div>
-            <div class="gr-quiet">{{ $kpis['quarantine_lots'] }} {{ $kpis['quarantine_lots'] === 1 ? 'lot' : 'lots' }} awaiting decision</div>
-        </div>
-        <div class="gr-card inv-kpi">
-            <div class="gr-kpi-label">Hold stock</div>
-            <div class="gr-kpi-value">{{ rtrim(rtrim(number_format($kpis['sample_qty'], 3, '.', ''), '0'), '.') }}</div>
-            <div class="gr-quiet">Kept apart from saleable</div>
-        </div>
+        <button type="button" class="leads-kpi tone-hold {{ $stock === 'low' ? 'is-active' : '' }}" wire:click="setStock('low')">
+            <div class="leads-kpi-top">
+                <span class="leads-kpi-label">Below reorder</span>
+                <span class="leads-kpi-icon"><i data-lucide="triangle-alert"></i></span>
+            </div>
+            <div class="leads-kpi-value">{{ number_format($kpis['below']) }}</div>
+            <div class="leads-kpi-foot">{{ $kpis['near'] }} near expiry</div>
+        </button>
     </div>
 
-    <div class="inv-toolbar">
-        <input class="gr-input" style="max-width:260px" placeholder="Search product, code or batch…" wire:model.live.debounce.300ms="search">
-        <select class="gr-input" style="max-width:180px" wire:model.live="filterCategory">
-            <option value="">All categories</option>
-            @foreach ($categories as $category)
-                <option value="{{ $category->id }}">{{ $category->name }}</option>
-            @endforeach
-        </select>
-        <select class="gr-input" style="max-width:180px" wire:model.live="filterGroup">
-            <option value="">All chemical groups</option>
-            @foreach ($chemicalGroups as $group)
-                <option value="{{ $group->id }}">{{ $group->name }}</option>
-            @endforeach
-        </select>
-        <select class="gr-input" style="max-width:200px" wire:model.live="filterWarehouse">
-            <option value="">All warehouses</option>
-            @foreach ($warehouses as $warehouse)
-                <option value="{{ $warehouse->id }}">{{ $warehouse->name }}</option>
-            @endforeach
-        </select>
-        <div class="inv-seg">
-            <button type="button" class="{{ $segment === 'saleable' ? 'on' : '' }}" wire:click="setSegment('saleable')">Saleable</button>
-            <button type="button" class="{{ $segment === 'sample' ? 'on' : '' }}" wire:click="setSegment('sample')">Hold</button>
-            <button type="button" class="{{ $segment === 'quarantine' ? 'on' : '' }}" wire:click="setSegment('quarantine')">Quarantine</button>
-            <button type="button" class="{{ $segment === 'all' ? 'on' : '' }}" wire:click="setSegment('all')">All</button>
+    <div class="gi-panel">
+        <div class="inv-stock-bar">
+            <div class="leads-filter-row">
+                @foreach (['all' => 'All', 'healthy' => 'Healthy', 'low' => 'Below reorder', 'out' => 'Out of stock'] as $key => $label)
+                    <button type="button" class="leads-filter-btn {{ $stock === $key ? 'is-active' : '' }}" wire:click="setStock('{{ $key }}')">
+                        {{ $label }} <strong>{{ $counts[$key] ?? 0 }}</strong>
+                    </button>
+                @endforeach
+            </div>
+            <div class="inv-stock-tools">
+                <select class="gr-input" wire:model.live="filterGroup" aria-label="Chemical group">
+                    <option value="">All chemical groups</option>
+                    @foreach ($chemicalGroups as $group)
+                        <option value="{{ $group->id }}">{{ $group->name }}</option>
+                    @endforeach
+                </select>
+                <select class="gr-input" wire:model.live="filterCategory" aria-label="Category">
+                    <option value="">All categories</option>
+                    @foreach ($categories as $category)
+                        <option value="{{ $category->id }}">{{ $category->name }}</option>
+                    @endforeach
+                </select>
+                <div class="leads-search-wrap">
+                    <i data-lucide="search"></i>
+                    <input class="leads-search" type="search" placeholder="Search product, code or batch…" wire:model.live.debounce.300ms="search">
+                </div>
+            </div>
+            <div class="inv-stock-actions">
+                <button type="button" class="gr-btn sm" @click="all = !all; open = {}; shut = {}">Expand all</button>
+                <button type="button" class="gr-btn sm" wire:click="exportStock">Export</button>
+            </div>
         </div>
-        <button type="button" class="gr-btn" @click="all = !all; open = {}; shut = {}">Expand all</button>
-    </div>
 
     <div class="gr-table-wrap">
         <table class="gr-table">
@@ -91,6 +73,7 @@
                     <th class="num">Available</th>
                     <th>vs reorder</th>
                     <th class="num">Value</th>
+                    <th>Status</th>
                     <th></th>
                 </tr>
             </thead>
@@ -129,16 +112,23 @@
                             <span class="gr-quiet">{{ $low ? 'Below '.$level : ($level > 0 ? 'Reorder '.$level : 'No reorder') }}</span>
                         </td>
                         <td class="num">{{ format_inr($group['value']) }}</td>
+                        <td>
+                            @if ($group['status'] === 'out')
+                                <span class="inv-status is-out"><i></i>Out of stock</span>
+                            @elseif ($group['status'] === 'low')
+                                <span class="inv-status is-low"><i></i>Below reorder</span>
+                            @else
+                                <span class="inv-status"><i></i>Healthy</span>
+                            @endif
+                        </td>
                         <td style="text-align:right;white-space:nowrap">
-                            @if ($low)<span class="gr-pill danger">Reorder</span>@endif
-                            <button type="button" class="gr-btn" wire:click.stop="openHistory({{ $pid }})"><i data-lucide="history"></i> Details</button>
+                            <a class="gr-btn sm" href="{{ route('inv.stock.show', $product) }}" @click.stop>Details</a>
                         </td>
                     </tr>
                     @foreach ($group['batches'] as $batch)
                         @php
                             $days = $batch->expiry_date ? (int) now()->startOfDay()->diffInDays($batch->expiry_date->copy()->startOfDay(), false) : null;
-                            $qty = (float) $batch->qty_available + (float) $batch->qty_quarantine;
-                            $status = $batch->status?->value;
+                            $qty = (float) $batch->qty_available;
                         @endphp
                         <tr class="inv-sub" wire:key="batch-{{ $batch->id }}" x-show="(all && !shut[{{ $pid }}]) || open[{{ $pid }}]" x-cloak>
                             <td><span class="gr-mono">{{ $batch->batch_no }}</span> <span class="gr-quiet">· {{ $batch->location?->bin_code }}</span>
@@ -158,25 +148,18 @@
                                 @endif
                             </td>
                             <td></td>
+                            <td></td>
                             <td style="text-align:right;white-space:nowrap">
-                                @if ($status === 'AVAILABLE')
-                                    <span class="gr-pill">Saleable</span>
-                                @elseif ($status === 'HOLD')
-                                    <span class="gr-pill info">Hold</span>
-                                @elseif ($status === 'EXPIRED')
-                                    <span class="gr-pill danger">Expired</span>
-                                @else
-                                    <span class="gr-pill warn">Quarantine</span>
-                                @endif
-                                <button type="button" class="gr-btn" wire:click.stop="openHistory({{ $pid }}, {{ $batch->id }})"><i data-lucide="history"></i> Details</button>
+                                <a class="gr-btn sm" href="{{ route('inv.stock.show', ['product' => $product, 'batch' => $batch->id]) }}" @click.stop>Details</a>
                             </td>
                         </tr>
                     @endforeach
                 @empty
-                    <tr><td colspan="7" class="gr-muted">No stock matches these filters.</td></tr>
+                    <tr><td colspan="8" class="gr-muted">No stock matches these filters.</td></tr>
                 @endforelse
             </tbody>
         </table>
+    </div>
     </div>
 
     @if ($history)
@@ -273,4 +256,6 @@
             </div>
         </aside>
     @endif
+
+    <x-inv-dock active="stock" />
 </section>

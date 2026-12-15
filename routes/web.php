@@ -1,14 +1,28 @@
 <?php
 
+use App\Http\Controllers\Buyer\BuyerFileController;
 use App\Http\Controllers\Control\DocumentDownloadController;
 use App\Http\Controllers\Hr\PayslipController;
+use App\Http\Controllers\Ops\DeliveryChallanController;
+use App\Http\Controllers\Ops\GatePassController;
+use App\Http\Controllers\Ops\TaxInvoicePrintController;
 use App\Http\Controllers\OwnedDocumentController;
-use App\Http\Controllers\Reports\ReportExportController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Reports\ReportExportController;
 use App\Http\Controllers\ShellController;
 use App\Livewire\Accounts\ChequesPage;
 use App\Livewire\Accounts\LedgerPage;
 use App\Livewire\Accounts\TallyPage;
+use App\Livewire\Buyer\BuyerDocumentsPage;
+use App\Livewire\Buyer\BuyerHomePage;
+use App\Livewire\Buyer\BuyerInvoicesPage;
+use App\Livewire\Buyer\BuyerLedgerPage;
+use App\Livewire\Buyer\BuyerLoginPage;
+use App\Livewire\Buyer\BuyerOrderCreatePage;
+use App\Livewire\Buyer\BuyerOrderShow;
+use App\Livewire\Buyer\BuyerOrdersPage;
+use App\Livewire\Buyer\BuyerOutstandingPage;
+use App\Livewire\Buyer\BuyerProductsPage;
 use App\Livewire\Command\ApprovalDetailPage;
 use App\Livewire\Command\ApprovalsPage;
 use App\Livewire\Command\CollectionsPage;
@@ -20,10 +34,25 @@ use App\Livewire\Command\PerformanceBoardPage;
 use App\Livewire\Command\SalesAnalysisPage;
 use App\Livewire\Command\TargetsPage;
 use App\Livewire\Control\AuditLogPage;
+use App\Livewire\Control\EntitiesPage;
 use App\Livewire\Control\IntegrationsPage;
+use App\Livewire\Control\MasterDetailPage;
+use App\Livewire\Control\Masters\ProductHierarchyPage;
 use App\Livewire\Control\MastersHubPage;
 use App\Livewire\Control\SettingsPage;
 use App\Livewire\Control\UsersRolesPage;
+use App\Livewire\Crm\Customer360;
+use App\Livewire\Crm\CustomerBuyerLoginPage;
+use App\Livewire\Crm\CustomersIndex;
+use App\Livewire\Crm\FollowUpsBoard;
+use App\Livewire\Crm\LeadsPage;
+use App\Livewire\Crm\OnboardingWizard;
+use App\Livewire\Crm\PipelinePage;
+use App\Livewire\Crm\PriceListsPage;
+use App\Livewire\Crm\SalesTeamPage;
+use App\Livewire\Crm\VisitFeedPage;
+use App\Livewire\Crm\VisitReportsPage;
+use App\Livewire\Delivery\DeliveryHomePage;
 use App\Livewire\Hr\AttendancePage;
 use App\Livewire\Hr\DashboardPage;
 use App\Livewire\Hr\DocumentsPage;
@@ -34,17 +63,6 @@ use App\Livewire\Hr\MePage;
 use App\Livewire\Hr\PayrollPage;
 use App\Livewire\Hr\SetupPage;
 use App\Livewire\Hr\StatutoryPage;
-use App\Livewire\Crm\PriceListsPage;
-use App\Livewire\Crm\VisitReportsPage;
-use App\Livewire\Crm\Customer360;
-use App\Livewire\Crm\CustomerBuyerLoginPage;
-use App\Livewire\Crm\CustomersIndex;
-use App\Livewire\Crm\FollowUpsBoard;
-use App\Livewire\Crm\LeadsPage;
-use App\Livewire\Crm\OnboardingWizard;
-use App\Livewire\Crm\PipelinePage;
-use App\Livewire\Crm\SalesTeamPage;
-use App\Livewire\Crm\VisitFeedPage;
 use App\Livewire\Inventory\AlertsPage;
 use App\Livewire\Inventory\BatchesPage;
 use App\Livewire\Inventory\QuarantinePage;
@@ -52,14 +70,17 @@ use App\Livewire\Inventory\ReturnsPage;
 use App\Livewire\Inventory\SamplesPage;
 use App\Livewire\Ops\AdjustmentsPage;
 use App\Livewire\Ops\CurrentStockPage;
+use App\Livewire\Ops\DeliveryBoardPage;
 use App\Livewire\Ops\DispatchCreatePage;
 use App\Livewire\Ops\DispatchHistoryPage;
+use App\Livewire\Ops\DispatchPickPage;
 use App\Livewire\Ops\DispatchQueuePage;
-use App\Livewire\Ops\InvoicingQueuePage;
 use App\Livewire\Ops\GrnInwardPage;
 use App\Livewire\Ops\InvoiceCreatePage;
 use App\Livewire\Ops\InvoiceDetailPage;
 use App\Livewire\Ops\InvoicesIndexPage;
+use App\Livewire\Ops\InvoiceFromOrderPage;
+use App\Livewire\Ops\InvoicingQueuePage;
 use App\Livewire\Ops\NotesPage;
 use App\Livewire\Ops\OrderDetailPage;
 use App\Livewire\Ops\OrdersCreatePage;
@@ -81,25 +102,10 @@ use App\Livewire\Portal\PortalOrdersPage;
 use App\Livewire\Portal\PortalRelationshipVisitPage;
 use App\Livewire\Portal\PortalTargetsPage;
 use App\Livewire\Portal\PortalTodayPage;
+use App\Livewire\Portal\PortalVisitsPage;
 use App\Livewire\Reports\LibraryPage;
 use App\Livewire\Reports\ScheduledPage;
 use App\Livewire\Reports\ViewerPage;
-use App\Livewire\Portal\PortalVisitsPage;
-use App\Http\Controllers\Buyer\BuyerFileController;
-use App\Livewire\Buyer\BuyerDocumentsPage;
-use App\Livewire\Buyer\BuyerHomePage;
-use App\Livewire\Buyer\BuyerInvoicesPage;
-use App\Livewire\Buyer\BuyerLedgerPage;
-use App\Livewire\Buyer\BuyerOrderShow;
-use App\Livewire\Delivery\DeliveryHomePage;
-use App\Livewire\Ops\DeliveryBoardPage;
-use App\Livewire\Buyer\BuyerLoginPage;
-use App\Livewire\Buyer\BuyerOrderCreatePage;
-use App\Livewire\Buyer\BuyerOrdersPage;
-use App\Livewire\Buyer\BuyerOutstandingPage;
-use App\Livewire\Buyer\BuyerProductsPage;
-use App\Http\Controllers\Ops\DeliveryChallanController;
-use App\Http\Controllers\Ops\TaxInvoicePrintController;
 use App\Support\Navigation;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -135,7 +141,7 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('permission:customers.view')
         ->name('customers.show');
 
-    Route::prefix('command')->name('command.')->group(function () use ($soon) {
+    Route::prefix('command')->name('command.')->group(function () {
         Route::get('/overview', OverviewPage::class)->name('overview');
         Route::get('/approvals', ApprovalsPage::class)
             ->middleware('permission:approvals.view')->name('approvals');
@@ -152,7 +158,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/intelligence', IntelligencePage::class)->name('intelligence');
     });
 
-    Route::prefix('crm')->name('crm.')->group(function () use ($soon) {
+    Route::prefix('crm')->name('crm.')->group(function () {
         Route::get('/customers', CustomersIndex::class)
             ->middleware('permission:customers.view')->name('customers');
         Route::get('/customers/{customer}/buyer-login', CustomerBuyerLoginPage::class)
@@ -177,7 +183,7 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('permission:visits.view')->name('visit-reports');
     });
 
-    Route::prefix('ops')->name('ops.')->group(function () use ($soon, $forward) {
+    Route::prefix('ops')->name('ops.')->group(function () use ($forward) {
         Route::get('/orders', OrdersIndexPage::class)
             ->middleware('permission:orders.view')->name('orders');
         Route::get('/orders/create', OrdersCreatePage::class)
@@ -186,12 +192,18 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('permission:orders.view')->name('orders.show');
         Route::get('/dispatch', DispatchQueuePage::class)
             ->middleware('permission:dispatch.view')->name('dispatch');
+        Route::get('/dispatch/new', DispatchPickPage::class)
+            ->middleware('permission:dispatch.create')->name('dispatch.pick');
         Route::get('/dispatch/orders/{order}', DispatchCreatePage::class)
             ->middleware('permission:dispatch.create')->name('dispatch.create');
         Route::get('/dispatch/{dispatch}/challan', DeliveryChallanController::class)
             ->middleware('permission:dispatch.view')->name('dispatch.challan');
-        Route::get('/dispatch/{dispatch}/gate-pass', \App\Http\Controllers\Ops\GatePassController::class)
+        Route::get('/dispatch/{dispatch}/challan/pdf', [DeliveryChallanController::class, 'pdf'])
+            ->middleware('permission:dispatch.view')->name('dispatch.challan.pdf');
+        Route::get('/dispatch/{dispatch}/gate-pass', GatePassController::class)
             ->middleware('permission:dispatch.view')->name('dispatch.gate-pass');
+        Route::get('/dispatch/{dispatch}/gate-pass/pdf', [GatePassController::class, 'pdf'])
+            ->middleware('permission:dispatch.view')->name('dispatch.gate-pass.pdf');
         Route::get('/invoices', InvoicesIndexPage::class)
             ->middleware('permission:invoices.view')->name('invoices');
         Route::get('/invoices/create/{dispatch}', InvoiceCreatePage::class)
@@ -200,8 +212,12 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('permission:invoices.view')->name('invoices.show');
         Route::get('/invoices/{invoice}/print', TaxInvoicePrintController::class)
             ->middleware('permission:invoices.view')->name('invoices.print');
+        Route::get('/invoices/{invoice}/pdf', [TaxInvoicePrintController::class, 'pdf'])
+            ->middleware('permission:invoices.view')->name('invoices.pdf');
         Route::get('/invoicing', InvoicingQueuePage::class)
             ->middleware('permission:invoices.view')->name('invoicing');
+        Route::get('/invoicing/{order}', InvoiceFromOrderPage::class)
+            ->middleware('permission:invoices.view')->name('invoicing.order');
         Route::get('/dispatch-history', DispatchHistoryPage::class)
             ->middleware('permission:dispatch.view')->name('dispatch-history');
         Route::get('/deliveries', DeliveryBoardPage::class)
@@ -223,8 +239,9 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/notes', $forward('accounts.notes'))->name('notes');
     });
 
-    Route::prefix('inv')->name('inv.')->middleware('permission:inventory.view')->group(function () use ($soon) {
+    Route::prefix('inv')->name('inv.')->middleware('permission:inventory.view')->group(function () {
         Route::get('/stock', CurrentStockPage::class)->name('stock');
+        Route::get('/stock/{product}', \App\Livewire\Ops\StockDetailPage::class)->name('stock.show');
         Route::get('/quarantine', QuarantinePage::class)->name('quarantine');
         Route::get('/batches', BatchesPage::class)->name('batches');
         Route::get('/alerts', AlertsPage::class)->name('alerts');
@@ -235,7 +252,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/samples', SamplesPage::class)->name('samples');
     });
 
-    Route::prefix('accounts')->name('accounts.')->middleware('permission:accounts.view')->group(function () use ($soon) {
+    Route::prefix('accounts')->name('accounts.')->middleware('permission:accounts.view')->group(function () {
         Route::get('/receivables', ReceivablesPage::class)->name('receivables');
         Route::get('/receipts', ReceiptsPage::class)->name('receipts');
         Route::get('/cheques', ChequesPage::class)->name('cheques');
@@ -244,9 +261,18 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/tally', TallyPage::class)->name('tally');
     });
 
-    Route::prefix('control')->name('control.')->group(function () use ($soon) {
+    Route::prefix('control')->name('control.')->group(function () {
         Route::get('/masters', MastersHubPage::class)
             ->middleware('permission:masters.view')->name('masters');
+        Route::get('/masters/products', ProductHierarchyPage::class)
+            ->middleware('permission:masters.view')->name('masters.products');
+        Route::redirect('/masters/suppliers', '/control/entities');
+        Route::get('/masters/{master}', MasterDetailPage::class)
+            ->middleware('permission:masters.view')
+            ->where('master', 'chemgroups|uom|warehouses|terms|grading|prices|series|leadsources|org|trials')
+            ->name('masters.show');
+        Route::get('/entities', EntitiesPage::class)
+            ->middleware('permission:masters.view')->name('entities');
         Route::get('/users', UsersRolesPage::class)
             ->middleware('permission:users.view')->name('users');
         Route::get('/audit', AuditLogPage::class)

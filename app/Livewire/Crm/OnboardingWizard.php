@@ -8,16 +8,21 @@ use App\Enums\LeadStatus;
 use App\Enums\VisitOutcome;
 use App\Enums\VisitType;
 use App\Http\Requests\Crm\SubmitOnboardingRequest;
+use App\Models\Customer;
+use App\Models\CustomerGrade;
 use App\Models\Lead;
 use App\Models\PaymentTerm;
+use App\Models\Product;
 use App\Models\Visit;
 use App\Services\ApprovalService;
+use App\Services\GradeService;
 use App\Services\StorageService;
 use App\Services\VisitService;
 use App\Support\Navigation;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -65,7 +70,7 @@ class OnboardingWizard extends Component
 
     public function mount(?int $lead = null): void
     {
-        $this->authorize('create', \App\Models\Customer::class);
+        $this->authorize('create', Customer::class);
         $this->portalMode = Navigation::isPortalUser(auth()->user());
         $this->workspace = $this->portalMode ? 'PORTAL' : 'CRM';
         $this->leadId = $lead;
@@ -126,7 +131,7 @@ class OnboardingWizard extends Component
 
         try {
             $this->validateStep($this->step);
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
             $this->followUpError = 'Finish '.self::STEP_LABELS[$this->step].' on this page first, then save the follow-up.';
             $this->showFollowUpModal = false;
             throw $e;
@@ -180,7 +185,7 @@ class OnboardingWizard extends Component
 
     public function submit(ApprovalService $approvals, StorageService $storage)
     {
-        $this->authorize('create', \App\Models\Customer::class);
+        $this->authorize('create', Customer::class);
         $this->validateStep(1);
         $this->validateStep(2);
 
@@ -192,7 +197,7 @@ class OnboardingWizard extends Component
 
         try {
             $validated = Validator::make($payload, (new SubmitOnboardingRequest)->rules(), (new SubmitOnboardingRequest)->messages())->validate();
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
             // Surface issues on Review — previously errors were invisible here.
             $this->step = $this->stepForFirstError(array_keys($e->errors()));
             throw $e;
@@ -212,7 +217,7 @@ class OnboardingWizard extends Component
             'lead_visit_count' => $lead?->visits()->count() ?? 0,
             'met_by' => $lead?->metBy?->name ?? auth()->user()->name,
             'met_by_id' => $lead?->met_by_id ?? auth()->id(),
-            'risk_summary' => null,
+            'risk_summary' => $this->priceRiskSummary($validated),
         ];
 
         $request = $approvals->create(
@@ -293,7 +298,7 @@ class OnboardingWizard extends Component
             if (in_array($field, ['name', 'contact_name', 'phone', 'city', 'state_code', 'address', 'gstin', 'pan', 'msme_no', 'email', 'bank_details'], true)) {
                 return 1;
             }
-            if (in_array($field, ['payment_term_id', 'credit_limit', 'credit_period_days'], true)) {
+            if (in_array($field, ['payment_term_id', 'credit_limit', 'credit_period_days', 'grade_id', 'price_mode', 'price_rates'], true)) {
                 return 2;
             }
             if (in_array($field, ['gst_cert', 'pan_file', 'cheque_leaf'], true)) {
@@ -310,6 +315,8 @@ class OnboardingWizard extends Component
 
         $view = view('livewire.crm.onboarding-wizard', [
             'terms' => PaymentTerm::orderBy('label')->get(),
+            'grades' => CustomerGrade::query()->where('is_active', true)->orderBy('rank')->get(),
+            'products' => Product::query()->where('is_active', true)->with('category')->orderBy('name')->get(),
             'lead' => $this->leadId ? Lead::find($this->leadId) : null,
             'portalMode' => $this->portalMode,
             'stepLabels' => self::STEP_LABELS,
@@ -356,6 +363,9 @@ class OnboardingWizard extends Component
         $this->form['payment_term_id'] = $draft['payment_term_id'] ?? null;
         $this->form['credit_limit'] = $draft['credit_limit'] ?? 0;
         $this->form['credit_period_days'] = $draft['credit_period_days'] ?? 30;
+        $this->form['grade_id'] = $draft['grade_id'] ?? GradeService::defaultGradeId();
+        $this->form['price_mode'] = $draft['price_mode'] ?? 'master';
+        $this->form['price_rates'] = is_array($draft['price_rates'] ?? null) ? $draft['price_rates'] : [];
         $this->form['owner_id'] = $draft['owner_id'] ?? auth()->id();
 
         $resume = (int) ($lead->onboarding_resume_step ?: 1);
@@ -418,9 +428,17 @@ class OnboardingWizard extends Component
                 'form.payment_term_id' => ['required', 'exists:payment_terms,id'],
                 'form.credit_limit' => ['required', 'numeric', 'min:0'],
                 'form.credit_period_days' => ['required', 'integer', 'min:0', 'max:365'],
+                'form.grade_id' => ['nullable', 'exists:customer_grades,id'],
+                'form.price_mode' => ['required', 'in:master,master_custom,custom'],
             ], [
                 'form.payment_term_id.required' => 'Choose a payment term to finish Commercial.',
             ]);
+            $this->assertRates();
+            if ($this->getErrorBag()->has('form.price_rates')) {
+                throw ValidationException::withMessages([
+                    'form.price_rates' => $this->getErrorBag()->first('form.price_rates'),
+                ]);
+            }
         }
     }
 
@@ -446,7 +464,70 @@ class OnboardingWizard extends Component
             'payment_term_id' => null,
             'credit_limit' => 0,
             'credit_period_days' => 30,
+            'grade_id' => GradeService::defaultGradeId(),
+            'price_mode' => 'master',
+            'price_rates' => [],
             'owner_id' => auth()->id(),
         ];
+    }
+
+    private function assertRates(): void
+    {
+        $mode = $this->form['price_mode'] ?? 'master';
+        $rates = $this->form['price_rates'] ?? [];
+        $products = Product::query()->where('is_active', true)->get(['id', 'name']);
+
+        if ($mode === 'custom') {
+            foreach ($products as $product) {
+                $rate = $rates[$product->id] ?? $rates[(string) $product->id] ?? null;
+                if ($rate === null || $rate === '') {
+                    $this->addError('form.price_rates', 'Enter a rate for every product, or switch to the master rate.');
+
+                    return;
+                }
+            }
+        }
+
+        foreach ($rates as $rate) {
+            if ($rate === null || $rate === '') {
+                continue;
+            }
+            if (! is_numeric($rate) || (float) $rate < 0) {
+                $this->addError('form.price_rates', 'Rates must be a number, zero or more.');
+
+                return;
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function priceRiskSummary(array $payload): ?string
+    {
+        $mode = $payload['price_mode'] ?? 'master';
+        if ($mode === 'master') {
+            return 'Customer uses the master rate on every product.';
+        }
+
+        $rates = is_array($payload['price_rates'] ?? null) ? $payload['price_rates'] : [];
+        $products = Product::query()->whereIn('id', array_keys($rates))->get()->keyBy('id');
+        $below = 0;
+        $count = 0;
+        foreach ($rates as $id => $rate) {
+            if ($rate === null || $rate === '') {
+                continue;
+            }
+            $count++;
+            $product = $products->get((int) $id);
+            if ($product && (float) $rate < (float) $product->floor_price) {
+                $below++;
+            }
+        }
+
+        $label = $mode === 'custom' ? 'Custom rates' : 'Master rate, with custom lines';
+        $line = $label.' on '.$count.' product'.($count === 1 ? '' : 's').'.';
+
+        return $below > 0 ? $line.' '.$below.' sit below the floor.' : $line;
     }
 }

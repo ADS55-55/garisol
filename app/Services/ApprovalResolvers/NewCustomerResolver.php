@@ -11,9 +11,11 @@ use App\Enums\VisitType;
 use App\Models\ApprovalRequest;
 use App\Models\Customer;
 use App\Models\Lead;
-use App\Models\Visit;
 use App\Models\User;
+use App\Models\Visit;
+use App\Services\GradeService;
 use App\Services\NumberSeriesService;
+use App\Services\PricingService;
 use App\Services\VisitService;
 use Illuminate\Support\Facades\DB;
 
@@ -58,12 +60,27 @@ class NewCustomerResolver implements ApprovalResolver
                 'payment_term_id' => $data['payment_term_id'],
                 'credit_limit' => $data['credit_limit'] ?? 0,
                 'credit_period_days' => $data['credit_period_days'] ?? 0,
+                'grade_id' => $data['grade_id'] ?? GradeService::defaultGradeId(),
+                'grade_locked' => false,
+                'grade_set_by_id' => $request->l2_by_id ?? $request->l1_by_id,
+                'grade_set_at' => now(),
+                'grade_reason' => 'Set when the customer was approved.',
+                'price_mode' => in_array($data['price_mode'] ?? 'master', ['master', 'master_custom', 'custom'], true)
+                    ? $data['price_mode']
+                    : 'master',
                 'owner_id' => $ownerId,
                 'status' => CustomerStatus::ACTIVE,
                 'onboarded_from_lead_id' => $leadId,
                 'approved_by_id' => $request->l2_by_id ?? $request->l1_by_id,
                 'approved_at' => now(),
             ]);
+
+            app(PricingService::class)->applyCustomerRates(
+                $customer,
+                (string) ($data['price_mode'] ?? 'master'),
+                is_array($data['price_rates'] ?? null) ? $data['price_rates'] : [],
+                User::query()->find($request->l2_by_id ?? $request->l1_by_id),
+            );
 
             foreach (['gst_cert', 'pan', 'cheque_leaf'] as $collection) {
                 foreach ($request->getMedia($collection) as $media) {

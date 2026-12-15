@@ -10,7 +10,7 @@
         <button type="button" class="gr-btn" wire:click="recalculate">Recalculate now</button>
         <button type="button" class="gr-btn primary" wire:click="openCreate">Add</button>
     </div>
-    <p class="gr-quiet" style="margin-top:0">Auto-approval percentages are stored on the grade. They are not applied to the approval queue yet. Cheque bounces stay at 0 until post-dated cheques exist.</p>
+    <p class="gr-quiet" style="margin-top:0">These rules apply when an order is placed. A blank auto-approve value always needs approval. Locked customers are skipped on recalculation.</p>
     <div class="gr-table-wrap">
         <table class="gr-table">
             <thead><tr><th>Grade</th><th>Sales (12 m)</th><th>Payment behaviour</th><th>Auto-approve</th><th>Customers</th><th></th></tr></thead>

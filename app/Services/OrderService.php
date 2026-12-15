@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\ApprovalStatus;
 use App\Enums\ApprovalType;
 use App\Enums\SalesOrderStatus;
 use App\Models\ApprovalRequest;
@@ -9,7 +10,6 @@ use App\Models\Customer;
 use App\Models\Product;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderLine;
-use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -21,6 +21,8 @@ class OrderService
         private readonly CreditService $credit,
         private readonly NumberSeriesService $numbers,
         private readonly ApprovalService $approvals,
+        private readonly GradeService $grades,
+        private readonly AuditService $audit,
     ) {}
 
     /**
@@ -66,7 +68,8 @@ class OrderService
             $customer = Customer::query()->ownedBy($owner)->findOrFail($data['customer_id']);
             $orderDate = $data['order_date'] ?? now()->toDateString();
             $companyState = (string) config('garrisol.company.state_code', '33');
-            $intraState = $customer->state_code === $companyState;
+            $fallbackIntra = $customer->state_code === $companyState;
+            $taxMode = self::normalizeTaxMode($data['tax_mode'] ?? null, $fallbackIntra);
 
             $builtLines = [];
             $totalTaxable = 0.0;
@@ -80,7 +83,9 @@ class OrderService
                 $rate = (float) $row['rate'];
                 $gstPct = (float) $product->gst_rate_pct;
                 $taxable = round($qty * $rate, 2);
-                $gst = round($taxable * $gstPct / 100, 2);
+                $tax = self::applyTax($taxable, $gstPct, $taxMode, $fallbackIntra);
+                $gst = $tax['gst'];
+                $gstPct = $tax['pct'];
 
                 $belowFloor = $rate < $price['floor_price'] - 0.0001;
                 $belowEffective = $rate < $price['effective_price'] - 0.0001;
@@ -100,6 +105,7 @@ class OrderService
 
                 $builtLines[] = [
                     'product_id' => $product->id,
+                    'batch_id' => $row['batch_id'] ?? null,
                     'qty' => $qty,
                     'uom' => $row['uom'] ?? $product->uom,
                     'rate' => $rate,
@@ -128,6 +134,7 @@ class OrderService
                 'status' => SalesOrderStatus::DRAFT,
                 'order_date' => $orderDate,
                 'remarks' => $data['remarks'] ?? null,
+                'tax_mode' => $taxMode,
                 'total_taxable' => round($totalTaxable, 2),
                 'total_gst' => round($totalGst, 2),
                 'grand_total' => $grandTotal,
@@ -137,6 +144,7 @@ class OrderService
                 SalesOrderLine::create([
                     'so_id' => $order->id,
                     'product_id' => $line['product_id'],
+                    'batch_id' => $line['batch_id'] ?? null,
                     'qty' => $line['qty'],
                     'uom' => $line['uom'],
                     'rate' => $line['rate'],
@@ -150,22 +158,31 @@ class OrderService
 
             $order->load('lines.product');
 
-            $chain = Setting::query()->where('key', 'approval_chain')->value('value');
-            $autoApprove = (bool) (is_array($chain)
-                ? ($chain['auto_approve_clean'] ?? config('garrisol.approval.auto_approve_clean', true))
-                : config('garrisol.approval.auto_approve_clean', true));
+            $customer->loadMissing('grade');
+            $grade = $customer->grade;
+            $priceNeedsApproval = $priceViolations !== [] && ! ($grade && $this->grades->priceBreachIsAllowed($grade, $priceViolations));
+            $creditNeedsApproval = $creditBreach && ! ($grade && $this->grades->creditBreachIsAllowed($grade, (float) $credit['credit_limit'], $projectedOutstanding));
 
-            $hasViolations = $priceViolations !== [] || $creditBreach;
+            if (! $priceNeedsApproval && ! $creditNeedsApproval) {
+                $note = ($grade && ($priceViolations !== [] || $creditBreach))
+                    ? 'Auto-approved (Grade '.$grade->code.' rule)'
+                    : null;
+                $order->update([
+                    'status' => SalesOrderStatus::APPROVED,
+                    'auto_approval_note' => $note,
+                ]);
 
-            if (! $hasViolations && $autoApprove) {
-                $order->update(['status' => SalesOrderStatus::APPROVED]);
-
-                return $order->fresh(['lines.product', 'customer', 'owner']);
-            }
-
-            if (! $hasViolations) {
-                // No violations but auto-approve off — still APPROVED (nothing to approve).
-                $order->update(['status' => SalesOrderStatus::APPROVED]);
+                if ($note) {
+                    $this->audit->log(
+                        action: 'order.auto_approved',
+                        entityType: $order->getMorphClass(),
+                        entityId: $order->id,
+                        after: ['note' => $note, 'grade' => $grade->code],
+                        userId: $owner->id,
+                        module: 'Operations',
+                        entityLabel: $order->so_number,
+                    );
+                }
 
                 return $order->fresh(['lines.product', 'customer', 'owner']);
             }
@@ -200,7 +217,7 @@ class OrderService
                 'order_total' => $grandTotal,
             ];
 
-            if ($priceViolations !== []) {
+            if ($priceNeedsApproval) {
                 $payload = $snapshot + ['violations' => $priceViolations];
                 foreach ($order->lines as $line) {
                     $payload['line_rate_'.$line->id] = (float) $line->rate;
@@ -220,7 +237,7 @@ class OrderService
                 );
             }
 
-            if ($creditBreach) {
+            if ($creditNeedsApproval) {
                 $this->approvals->create(
                     ApprovalType::CREDIT_BREACH,
                     $owner,
@@ -293,9 +310,9 @@ class OrderService
             ApprovalRequest::query()
                 ->where('entity_type', $order->getMorphClass())
                 ->where('entity_id', $order->id)
-                ->whereIn('status', [\App\Enums\ApprovalStatus::PENDING_L1, \App\Enums\ApprovalStatus::PENDING_L2])
+                ->whereIn('status', [ApprovalStatus::PENDING_L1, ApprovalStatus::PENDING_L2])
                 ->update([
-                    'status' => \App\Enums\ApprovalStatus::REJECTED,
+                    'status' => ApprovalStatus::REJECTED,
                     'l1_note' => 'Order cancelled by '.$by->name,
                     'l1_by_id' => $by->id,
                     'l1_at' => now(),
@@ -310,15 +327,47 @@ class OrderService
     public function taxSplit(SalesOrder $order): array
     {
         $order->loadMissing('customer');
-        $intra = $order->customer?->state_code === config('garrisol.company.state_code', '33');
-        $gst = (float) $order->total_gst;
+        $fallbackIntra = $order->customer?->state_code === config('garrisol.company.state_code', '33');
+        $tax = self::applyTax((float) $order->total_taxable, 0, $order->tax_mode, $fallbackIntra);
+        $gst = $tax['mode'] === 'none' ? 0.0 : (float) $order->total_gst;
 
-        if ($intra) {
-            $half = round($gst / 2, 2);
-
-            return ['cgst' => $half, 'sgst' => $half, 'igst' => 0.0, 'intra_state' => true];
+        if ($tax['mode'] === 'none') {
+            return ['cgst' => 0.0, 'sgst' => 0.0, 'igst' => 0.0, 'intra_state' => false, 'tax_mode' => 'none'];
         }
 
-        return ['cgst' => 0.0, 'sgst' => 0.0, 'igst' => $gst, 'intra_state' => false];
+        if ($tax['mode'] === 'igst') {
+            return ['cgst' => 0.0, 'sgst' => 0.0, 'igst' => $gst, 'intra_state' => false, 'tax_mode' => 'igst'];
+        }
+
+        $half = round($gst / 2, 2);
+
+        return ['cgst' => $half, 'sgst' => round($gst - $half, 2), 'igst' => 0.0, 'intra_state' => true, 'tax_mode' => 'cgst_sgst'];
+    }
+
+    public static function normalizeTaxMode(?string $mode, bool $fallbackIntra): string
+    {
+        return in_array($mode, ['cgst_sgst', 'igst', 'none'], true)
+            ? $mode
+            : ($fallbackIntra ? 'cgst_sgst' : 'igst');
+    }
+
+    /**
+     * @return array{mode:string,pct:float,gst:float,cgst:float,sgst:float,igst:float}
+     */
+    public static function applyTax(float $taxable, float $gstPct, ?string $taxMode, bool $fallbackIntra): array
+    {
+        $mode = self::normalizeTaxMode($taxMode, $fallbackIntra);
+        if ($mode === 'none') {
+            return ['mode' => $mode, 'pct' => 0.0, 'gst' => 0.0, 'cgst' => 0.0, 'sgst' => 0.0, 'igst' => 0.0];
+        }
+
+        $gst = round($taxable * $gstPct / 100, 2);
+        if ($mode === 'igst') {
+            return ['mode' => $mode, 'pct' => $gstPct, 'gst' => $gst, 'cgst' => 0.0, 'sgst' => 0.0, 'igst' => $gst];
+        }
+
+        $cgst = round($gst / 2, 2);
+
+        return ['mode' => $mode, 'pct' => $gstPct, 'gst' => $gst, 'cgst' => $cgst, 'sgst' => round($gst - $cgst, 2), 'igst' => 0.0];
     }
 }

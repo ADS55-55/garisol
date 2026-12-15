@@ -119,7 +119,7 @@
         @endif
 
         @if ($step === 2)
-            <div class="{{ $portalMode ? 'portal-flow-card portal-onboard-grid' : 'gr-card' }}" @unless($portalMode) style="display:grid;gap:12px;max-width:560px" @endunless>
+            <div class="{{ $portalMode ? 'portal-flow-card portal-onboard-grid' : 'gr-card' }}" @unless($portalMode) style="display:grid;gap:12px;max-width:760px" @endunless>
                 <div>
                     <label class="gr-label">Payment term</label>
                     <select class="gr-input" wire:model.live="form.payment_term_id">
@@ -140,6 +140,46 @@
                     <input class="gr-input" type="number" wire:model.live="form.credit_period_days">
                     @error('form.credit_period_days') <div class="gr-error">{{ $message }}</div> @enderror
                 </div>
+                <div>
+                    <label class="gr-label">Grade</label>
+                    <select class="gr-input" wire:model.live="form.grade_id">
+                        @foreach ($grades as $grade)
+                            <option value="{{ $grade->id }}">{{ $grade->code }} · {{ $grade->label }}</option>
+                        @endforeach
+                    </select>
+                    @error('form.grade_id') <div class="gr-error">{{ $message }}</div> @enderror
+                </div>
+                <div>
+                    <label class="gr-label">Rates</label>
+                    <div class="pl-modes">
+                        <button type="button" class="{{ ($form['price_mode'] ?? 'master') === 'master' ? 'on' : '' }}" wire:click="$set('form.price_mode', 'master')">Master rate</button>
+                        <button type="button" class="{{ ($form['price_mode'] ?? '') === 'master_custom' ? 'on' : '' }}" wire:click="$set('form.price_mode', 'master_custom')">Master + custom</button>
+                        <button type="button" class="{{ ($form['price_mode'] ?? '') === 'custom' ? 'on' : '' }}" wire:click="$set('form.price_mode', 'custom')">Custom rate</button>
+                    </div>
+                    <p class="gr-quiet">
+                        @if (($form['price_mode'] ?? 'master') === 'master')
+                            Every product uses the master rate set on the product.
+                        @elseif (($form['price_mode'] ?? '') === 'master_custom')
+                            Blank lines stay on the master rate. Fill a line only where this customer differs.
+                        @else
+                            Enter a rate for every product. These replace the master rate for this customer.
+                        @endif
+                    </p>
+                </div>
+                @if (($form['price_mode'] ?? 'master') !== 'master')
+                    <div class="pl-rate-list">
+                        @foreach ($products as $product)
+                            <div class="pl-rate-row">
+                                <div>
+                                    <b>{{ $product->name }}</b>
+                                    <span>{{ $product->item_code }} · Master {{ format_inr($product->standard_price) }}</span>
+                                </div>
+                                <input class="gr-input" type="number" step="0.01" min="0" placeholder="{{ ($form['price_mode'] ?? '') === 'custom' ? 'Rate' : 'Master' }}" wire:model="form.price_rates.{{ $product->id }}">
+                            </div>
+                        @endforeach
+                    </div>
+                    @error('form.price_rates') <div class="gr-error">{{ $message }}</div> @enderror
+                @endif
             </div>
         @endif
 
@@ -178,6 +218,13 @@
                         <div class="gr-kpi-label" style="margin-bottom:8px">Commercial</div>
                         <div>Limit {{ format_inr($form['credit_limit']) }}</div>
                         <div class="gr-muted">{{ $form['credit_period_days'] }} days · term #{{ $form['payment_term_id'] }}</div>
+                        <div class="gr-muted">Grade {{ $grades->firstWhere('id', (int) ($form['grade_id'] ?? 0))?->code ?? 'C' }}</div>
+                        <div class="gr-muted">
+                            @if (($form['price_mode'] ?? 'master') === 'custom') Custom rates
+                            @elseif (($form['price_mode'] ?? '') === 'master_custom') Master rate, plus custom lines
+                            @else Master rate
+                            @endif
+                        </div>
                         @if ($lead)
                             <div class="gr-muted" style="margin-top:8px">Lead visits: {{ $lead->visits()->count() }} · Met by {{ $lead->metBy?->name }}</div>
                         @endif

@@ -2,9 +2,11 @@
 
 namespace App\Livewire\Ops;
 
+use App\Enums\ApprovalStatus;
 use App\Enums\SalesOrderStatus;
 use App\Http\Requests\Ops\CancelSalesOrderRequest;
 use App\Models\SalesOrder;
+use App\Services\ApprovalService;
 use App\Services\CreditService;
 use App\Services\OrderService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -62,6 +64,35 @@ class OrderDetailPage extends Component
         }
 
         $this->flash = 'Order cancelled. Open approval requests were closed.';
+    }
+
+    public function approveFirst(ApprovalService $approvals): void
+    {
+        $this->authorize('view', $this->order);
+
+        $requests = $this->order->approvalRequests()
+            ->where('status', ApprovalStatus::PENDING_L1)
+            ->get();
+
+        foreach ($requests as $request) {
+            $this->authorize('approve', $request);
+            $approvals->approveL1($request, auth()->user());
+        }
+
+        $this->order->refresh()->load([
+            'customer.paymentTerm',
+            'owner',
+            'lines.product',
+            'dispatches',
+            'invoices',
+            'approvalRequests.requestedBy',
+            'approvalRequests.l1By',
+            'approvalRequests.l2By',
+        ]);
+
+        $this->flash = $requests->isEmpty()
+            ? 'This order is already with the admin.'
+            : 'Approved. Sent to the admin.';
     }
 
     public function render(OrderService $orders, CreditService $credit)

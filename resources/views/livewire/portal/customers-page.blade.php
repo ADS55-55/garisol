@@ -15,7 +15,7 @@
                     <div>
                         <div class="gr-mono gr-quiet" style="font-size:11px">{{ $customer->customer_code }}</div>
                         <div style="font-weight:700">{{ $customer->name }}</div>
-                        <div class="gr-muted" style="font-size:12px">{{ $customer->city }}</div>
+                        <div class="gr-muted" style="font-size:12px">{{ $customer->city }} @include('partials.grade-badge', ['customer' => $customer])</div>
                     </div>
                     <div style="text-align:right">
                         <div class="gr-mono" style="font-size:13px">{{ format_inr($m['outstanding']) }}</div>

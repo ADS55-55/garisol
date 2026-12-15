@@ -18,7 +18,8 @@
         </div>
         <div class="gr-row" style="gap:8px;flex-wrap:wrap">
             <a href="{{ route('ops.invoices') }}" class="gr-btn">All invoices</a>
-            <a href="{{ route('ops.invoices.print', $invoice) }}" class="gr-btn primary" target="_blank">Print / PDF</a>
+            <a href="{{ route('ops.invoices.print', $invoice) }}" class="gr-btn" target="_blank">Print</a>
+            <a href="{{ route('ops.invoices.pdf', $invoice) }}" class="gr-btn primary">Download PDF</a>
             @if ($invoice->customer?->email)
                 <button type="button" class="gr-btn" wire:click="emailCustomer">Email to customer</button>
             @endif

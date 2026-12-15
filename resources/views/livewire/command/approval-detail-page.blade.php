@@ -137,6 +137,40 @@
                             <span class="apd-label">Payment term</span>
                             <span class="apd-value">{{ $display($paymentTerm?->label) }}</span>
                         </div>
+                        <div class="apd-field apd-span-2">
+                            <span class="apd-label">Grade</span>
+                            @if ($canAct && $canGrade)
+                                <select class="gr-input" wire:model="modifications.grade_id">
+                                    @foreach ($grades as $grade)
+                                        <option value="{{ $grade->id }}">{{ $grade->code }} · {{ $grade->label }}</option>
+                                    @endforeach
+                                </select>
+                            @else
+                                @php $shownGrade = $grades->firstWhere('id', (int) ($payload['grade_id'] ?? 0)); @endphp
+                                <span class="apd-value">{{ $shownGrade ? $shownGrade->code.' · '.$shownGrade->label : 'C' }}</span>
+                            @endif
+                        </div>
+                        @if ($approval->type === \App\Enums\ApprovalType::NEW_CUSTOMER)
+                        <div class="apd-field apd-span-2">
+                            <span class="apd-label">Rates</span>
+                            <span class="apd-value">
+                                @php
+                                    $mode = $payload['price_mode'] ?? 'master';
+                                    $chosen = collect($payload['price_rates'] ?? [])->filter(fn ($rate) => $rate !== null && $rate !== '');
+                                    $rateNames = $chosen->isEmpty()
+                                        ? collect()
+                                        : \App\Models\Product::query()->whereIn('id', $chosen->keys())->pluck('name', 'id');
+                                @endphp
+                                @if ($mode === 'custom') Custom rate on every product
+                                @elseif ($mode === 'master_custom') Master rate, with {{ $chosen->count() }} custom line{{ $chosen->count() === 1 ? '' : 's' }}
+                                @else Master rate
+                                @endif
+                                @foreach ($chosen as $productId => $rate)
+                                    <div class="gr-muted">{{ $rateNames[$productId] ?? 'Product' }} · {{ format_inr($rate) }}</div>
+                                @endforeach
+                            </span>
+                        </div>
+                        @endif
                     </div>
                 </section>
 

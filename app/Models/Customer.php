@@ -19,6 +19,8 @@ class Customer extends BusinessModel implements HasMedia
             'status' => CustomerStatus::class,
             'credit_limit' => 'decimal:2',
             'approved_at' => 'datetime',
+            'grade_locked' => 'boolean',
+            'grade_set_at' => 'datetime',
             'buyer_login_enabled' => 'boolean',
             'buyer_password' => 'hashed',
             'buyer_login_enabled_at' => 'datetime',
@@ -50,6 +52,11 @@ class Customer extends BusinessModel implements HasMedia
     public function grade()
     {
         return $this->belongsTo(CustomerGrade::class, 'grade_id');
+    }
+
+    public function gradeSetBy()
+    {
+        return $this->belongsTo(User::class, 'grade_set_by_id');
     }
 
     public function owner()

@@ -1,21 +1,9 @@
 <section class="gr-content cust-page">
-    <div class="cust-head">
-        <div>
-            <h1 class="gr-heading" style="margin:0">Customers</h1>
-            <p class="gr-subheading" style="margin:6px 0 0">Approved trading accounts with ownership scoping.</p>
-        </div>
-        @can('create', App\Models\Customer::class)
-            <a href="{{ route('crm.onboarding') }}" class="gr-btn primary cust-new-btn">
-                <i data-lucide="plus"></i> New customer
-            </a>
-        @endcan
-    </div>
-
     <div class="leads-kpi-grid cust-kpi-grid">
         @foreach ($statuses as $statusOption)
             @php
                 $active = $activeStatus === $statusOption['key'];
-                $statusUrl = $statusOption['key'] === 'all'
+                $statusUrl = $statusOption['key'] === 'ACTIVE'
                     ? route('crm.customers')
                     : route('crm.customers', ['status' => $statusOption['key']]);
             @endphp
@@ -36,23 +24,16 @@
         @endforeach
     </div>
 
-    <div class="leads-toolbar cust-toolbar">
-        <div class="leads-filter-row">
-            @foreach ($statuses as $statusOption)
-                @php
-                    $statusUrl = $statusOption['key'] === 'all'
-                        ? route('crm.customers')
-                        : route('crm.customers', ['status' => $statusOption['key']]);
-                @endphp
-                <a
-                    href="{{ $statusUrl }}"
-                    class="leads-filter-btn {{ $activeStatus === $statusOption['key'] ? 'is-active' : '' }}"
-                    wire:navigate
-                >{{ $statusOption['label'] }}</a>
-            @endforeach
+    <div class="iv-list-bar">
+        <div>
+            @can('create', App\Models\Customer::class)
+                <a href="{{ route('crm.onboarding') }}" class="gr-btn primary sm">
+                    <i data-lucide="plus"></i> New customer
+                </a>
+            @endcan
         </div>
-
-        <div class="leads-search-wrap">
+        <div></div>
+        <div class="leads-search-wrap" style="justify-self:end">
             <i data-lucide="search"></i>
             <input
                 type="search"
@@ -63,12 +44,58 @@
         </div>
     </div>
 
+    @if ($activeStatus === 'waiting')
+        <div class="gr-table-wrap cust-table-wrap">
+            <table class="gr-table cust-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>City</th>
+                        <th>Contact</th>
+                        <th>Credit</th>
+                        <th>By</th>
+                        <th>Waiting</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($waitingRows as $request)
+                        @php $payload = $request->payload ?? []; @endphp
+                        <tr>
+                            <td><span class="cust-name">{{ $payload['name'] ?? 'New customer' }}</span></td>
+                            <td>{{ $payload['city'] ?? '—' }}</td>
+                            <td>{{ $payload['contact_name'] ?? '—' }}<div class="gr-quiet">{{ $payload['phone'] ?? '' }}</div></td>
+                            <td class="cust-money">{{ format_inr($payload['credit_limit'] ?? 0) }}<div class="gr-quiet">{{ $payload['credit_period_days'] ?? 0 }} days</div></td>
+                            <td>{{ $request->requestedBy?->name ?? '—' }}</td>
+                            <td><span class="cust-status tone-hold">{{ $request->status === \App\Enums\ApprovalStatus::PENDING_L2 ? 'Level 2' : 'Level 1' }}</span></td>
+                            <td class="cust-actions-col">
+                                <a class="gr-btn primary cust-details-btn" href="{{ route('command.approvals.show', $request) }}">Review</a>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="7" class="cust-empty">No customers waiting for approval.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if ($waitingRows && $waitingRows->total() > 0)
+            <div class="gr-pagination">
+                <div>Showing {{ $waitingRows->firstItem() }}–{{ $waitingRows->lastItem() }} of {{ $waitingRows->total() }}</div>
+                <div class="cust-pager">
+                    <button type="button" class="gr-btn sm" wire:click="previousPage" @disabled($waitingRows->onFirstPage())>Previous</button>
+                    <span>Page {{ $waitingRows->currentPage() }} of {{ $waitingRows->lastPage() }}</span>
+                    <button type="button" class="gr-btn sm" wire:click="nextPage" @disabled(! $waitingRows->hasMorePages())>Next</button>
+                </div>
+            </div>
+        @endif
+    @else
     <div class="gr-table-wrap cust-table-wrap">
         <table class="gr-table cust-table">
             <thead>
                 <tr>
                     <th class="gr-sortable" wire:click="sortBy('customer_code')">Code</th>
                     <th class="gr-sortable" wire:click="sortBy('name')">Name</th>
+                    <th>Grade</th>
                     <th class="gr-sortable" wire:click="sortBy('credit_limit')">Credit limit</th>
                     <th class="gr-sortable" wire:click="sortBy('credit_period_days')">Period</th>
                     <th>Outstanding</th>
@@ -101,9 +128,9 @@
                         </td>
                         <td>
                             <span class="cust-name">{{ $customer->name }}</span>
-                            @if ($customer->grade)
-                                <span class="gr-pill" style="margin-left:6px">{{ $customer->grade->code }}</span>
-                            @endif
+                        </td>
+                        <td>
+                            @include('partials.grade-badge', ['customer' => $customer])
                         </td>
                         <td class="cust-money">{{ format_inr($customer->credit_limit) }}</td>
                         <td class="gr-mono">{{ $customer->credit_period_days }}d</td>
@@ -124,16 +151,21 @@
                             {{ $customer->last_order_at ? \Illuminate\Support\Carbon::parse($customer->last_order_at)->format('d M Y') : '—' }}
                         </td>
                         <td class="cust-actions-col">
-                            <a
-                                href="{{ route('crm.customers.show', $customer) }}"
-                                class="gr-btn primary cust-details-btn"
-                                wire:navigate
-                            >Details</a>
+                            <div class="cust-actions">
+                                <a
+                                    href="{{ route('crm.customers.show', $customer) }}"
+                                    class="gr-btn sm"
+                                    wire:navigate
+                                >Details</a>
+                                @can('grade', $customer)
+                                    <livewire:crm.customer-grade-action :customer-id="$customer->id" :key="'grade-row-'.$customer->id" />
+                                @endcan
+                            </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="9" class="cust-empty">
+                        <td colspan="10" class="cust-empty">
                             No customers
                             @if ($activeStatus !== 'all')
                                 for {{ strtolower(str_replace('_', ' ', $activeStatus)) }}
@@ -148,5 +180,15 @@
         </table>
     </div>
 
-    <x-data-table-pagination :paginator="$customers" />
+    @if ($customers->total() > 0)
+        <div class="gr-pagination">
+            <div>Showing {{ $customers->firstItem() }}–{{ $customers->lastItem() }} of {{ $customers->total() }}</div>
+            <div class="cust-pager">
+                <button type="button" class="gr-btn sm" wire:click="previousPage" @disabled($customers->onFirstPage())>Previous</button>
+                <span>Page {{ $customers->currentPage() }} of {{ $customers->lastPage() }}</span>
+                <button type="button" class="gr-btn sm" wire:click="nextPage" @disabled(! $customers->hasMorePages())>Next</button>
+            </div>
+        </div>
+    @endif
+    @endif
 </section>

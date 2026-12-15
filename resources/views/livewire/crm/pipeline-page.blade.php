@@ -1,11 +1,37 @@
 <section class="gr-content">
-    <div class="inv-head">
-        <div>
-            <h1 class="gr-heading">Pipeline</h1>
-            <p class="gr-subheading">Every live deal by stage. Order placed, invoiced and collected move from OPS and Accounts.</p>
+    @php
+        $dealCount = collect($columns)->sum('count');
+        $dealValue = collect($columns)->sum('value');
+        $stalled = collect($columns)->sum(fn ($column) => collect($column['cards'])->where('stalled', true)->count());
+    @endphp
+
+    <div class="leads-kpi-grid so-kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        <div class="leads-kpi tone-converted" style="cursor:default">
+            <div class="leads-kpi-top">
+                <span class="leads-kpi-label">Deals</span>
+                <span class="leads-kpi-icon"><i data-lucide="kanban-square"></i></span>
+            </div>
+            <div class="leads-kpi-value">{{ number_format($dealCount) }}</div>
+            <div class="leads-kpi-foot">Open across every stage</div>
+        </div>
+        <div class="leads-kpi tone-hold" style="cursor:default">
+            <div class="leads-kpi-top">
+                <span class="leads-kpi-label">Value</span>
+                <span class="leads-kpi-icon"><i data-lucide="wallet"></i></span>
+            </div>
+            <div class="leads-kpi-value">{{ format_inr($dealValue) }}</div>
+            <div class="leads-kpi-foot">Order value on the board</div>
+        </div>
+        <div class="leads-kpi tone-open" style="cursor:default">
+            <div class="leads-kpi-top">
+                <span class="leads-kpi-label">Stalled</span>
+                <span class="leads-kpi-icon"><i data-lucide="circle-pause"></i></span>
+            </div>
+            <div class="leads-kpi-value">{{ number_format($stalled) }}</div>
+            <div class="leads-kpi-foot">Sitting 14 days or more</div>
         </div>
     </div>
-    <x-inv-links :uses="['Leads & visits', 'OPS Orders & invoices', 'ACCTS Receipts']" :feeds="['CMD Sales analysis', 'RPT']" />
+
     <div class="inv-board">
         @foreach ($columns as $column)
             <div class="inv-col">
