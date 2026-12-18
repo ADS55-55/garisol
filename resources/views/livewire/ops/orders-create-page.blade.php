@@ -10,7 +10,7 @@
                 <select class="gr-input" wire:model.live="customerId">
                     <option value="">Select customer…</option>
                     @foreach ($customers as $c)
-                        <option value="{{ $c->id }}">{{ $c->customer_code }} — {{ $c->name }}</option>
+                        <option value="{{ $c->id }}">{{ $c->customer_code }} — {{ $c->name }}{{ $c->in_main_book ? '' : ' · CRM · 100% advance' }}</option>
                     @endforeach
                 </select>
                 @error('customer_id') <div class="gr-error">{{ $message }}</div> @enderror
@@ -166,7 +166,7 @@
                     <button type="button" class="gr-btn primary" wire:click="addToList">Add to list</button>
                 </div>
                 @if ($draft['effective_price'] !== null)
-                    <p class="gr-quiet">Effective {{ format_inr($draft['effective_price']) }} · Floor {{ format_inr($draft['floor_price']) }}</p>
+                    <p class="gr-quiet">Base selling price {{ format_inr($draft['effective_price'] ?? $draft['floor_price']) }} · quote above this</p>
                 @endif
             @endif
         @endif
@@ -181,7 +181,7 @@
                     <th>Qty</th>
                     <th>Unit</th>
                     <th>Rate</th>
-                    <th>Effective / Floor</th>
+                    <th>Base price</th>
                     <th>GST</th>
                     <th>Line total</th>
                     <th></th>
@@ -196,8 +196,8 @@
                             @if (! empty($line['batch_no']))
                                 <div class="gr-quiet">Batch {{ $line['batch_no'] }}</div>
                             @endif
-                            @if ($hint['needs_approval'] ?? false)
-                                <div class="gr-inline-banner">Below floor — will require approval</div>
+                            @if ($hint['blocked'] ?? false)
+                                <div class="gr-inline-banner">Has to sit above the base selling price</div>
                             @endif
                         </td>
                         <td>{{ $line['pack_label'] ?? '—' }}@if (! empty($line['pack_count'])) · {{ rtrim(rtrim(number_format((float) $line['pack_count'], 3, '.', ''), '0'), '.') }}@endif</td>
@@ -205,11 +205,11 @@
                         <td>{{ $line['uom'] ?: '—' }}</td>
                         <td>{{ format_inr($line['rate'] ?? 0) }}</td>
                         <td style="font-size:11px">
-                            @if ($line['effective_price'] !== null)
-                                <div>{{ format_inr($line['effective_price']) }} <span class="gr-quiet">({{ $line['source'] }})</span></div>
-                                <div class="gr-muted">Floor {{ format_inr($line['floor_price']) }}</div>
+                            @if ($line['effective_price'] !== null || $line['floor_price'] !== null)
+                                <div>{{ format_inr($line['effective_price'] ?? $line['floor_price']) }}</div>
+                                <div class="gr-muted">Quote above this</div>
                             @else
-                                <span class="gr-quiet">—</span>
+                                <span class="gr-quiet">No base</span>
                             @endif
                         </td>
                         <td style="font-size:11px;white-space:nowrap">
@@ -242,7 +242,11 @@
         <div class="gi-actionbar">
             <span class="gi-action-note">{{ count($lines) }} {{ count($lines) === 1 ? 'line' : 'lines' }} · Taxable {{ format_inr($runningTaxable) }} · GST {{ format_inr($runningGst) }} · <b style="color:#fff">{{ format_inr($orderTotal) }}</b></span>
             <div>
-                <button type="button" class="gr-btn primary" wire:click="place" wire:loading.attr="disabled" wire:target="place">Place order</button>
+                @if ($priceBlocked)
+                    <span class="gr-quiet" style="margin-right:10px">Raise the rate above base to place</span>
+                @endif
+                @error('lines') <span class="gr-error" style="margin-right:10px">{{ $message }}</span> @enderror
+                <button type="button" class="gr-btn primary" wire:click="place" wire:loading.attr="disabled" wire:target="place" @disabled($priceBlocked || count($lines) === 0)>Place order</button>
             </div>
         </div>
     @endteleport

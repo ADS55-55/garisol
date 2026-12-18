@@ -24,6 +24,7 @@
     $workspaces = \App\Support\Navigation::workspaces($user);
     $navGroups = \App\Support\Navigation::groups($user, $workspace);
     $workspaceMeta = collect($workspaces)->firstWhere('id', $workspace) ?? ($workspaces[0] ?? ['label' => $workspace]);
+    $hideCrumb = ! empty($hideBreadcrumb ?? null);
 @endphp
 
 <div
@@ -108,7 +109,7 @@
                     @endif
                 </div>
             @else
-                @unless (! empty($hideBreadcrumb))
+                @unless ($hideCrumb)
                     <div class="gr-breadcrumb">
                         <span>{{ $workspaceMeta['label'] ?? $workspace }}</span>
                         <span class="gr-quiet">›</span>
@@ -141,6 +142,7 @@
 
 @auth
     <livewire:crm.log-visit-modal />
+    <livewire:inventory.give-sample-modal />
 @endauth
 
 <script>

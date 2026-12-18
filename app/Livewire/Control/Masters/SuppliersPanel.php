@@ -10,6 +10,7 @@ use App\Models\PaymentTerm;
 use App\Models\Supplier;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\Validator;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -33,12 +34,30 @@ class SuppliersPanel extends Component
 
     public string $flash = '';
 
+    #[Url(as: 'status', except: 'active', history: true)]
+    public string $status = 'active';
+
     public function mount(): void
     {
         $this->authorize('viewAny', Supplier::class);
         $this->sortField = 'name';
         $this->sortDirection = 'asc';
+        $this->perPage = 20;
+        $this->normalizeStatus();
         $this->resetForm();
+    }
+
+    public function setStatus(string $status): void
+    {
+        $this->status = $status;
+        $this->normalizeStatus();
+        $this->resetPage();
+    }
+
+    public function updatedStatus(): void
+    {
+        $this->normalizeStatus();
+        $this->resetPage();
     }
 
     public function openCreate(): void
@@ -126,23 +145,63 @@ class SuppliersPanel extends Component
 
     public function render()
     {
+        $this->normalizeStatus();
+
+        $base = Supplier::query();
+        $counts = [
+            'all' => (clone $base)->count(),
+            'active' => (clone $base)->where('is_active', true)->count(),
+            'no_terms' => (clone $base)->whereNull('payment_term_id')->count(),
+            'inactive' => (clone $base)->where('is_active', false)->count(),
+            'terms' => (clone $base)->whereNotNull('payment_term_id')->count(),
+        ];
+
+        $allowed = ['code', 'name', 'gstin', 'is_active'];
+        $sort = in_array($this->sortField, $allowed, true) ? $this->sortField : 'name';
+
         $suppliers = Supplier::query()
             ->with('paymentTerm')
-            ->when($this->search, function ($q) {
+            ->withMax('grns as last_inward_at', 'created_at')
+            ->when($this->status === 'active', fn ($q) => $q->where('is_active', true))
+            ->when($this->status === 'no_terms', fn ($q) => $q->whereNull('payment_term_id'))
+            ->when($this->status === 'inactive', fn ($q) => $q->where('is_active', false))
+            ->when($this->status === 'terms', fn ($q) => $q->whereNotNull('payment_term_id'))
+            ->when($this->search !== '', function ($q) {
                 $term = '%'.$this->search.'%';
-                $q->where(fn ($inner) => $inner->where('name', 'like', $term)->orWhere('gstin', 'like', $term)->orWhere('phone', 'like', $term));
+                $q->where(fn ($inner) => $inner
+                    ->where('name', 'like', $term)
+                    ->orWhere('code', 'like', $term)
+                    ->orWhere('gstin', 'like', $term)
+                    ->orWhere('phone', 'like', $term)
+                    ->orWhere('contact_name', 'like', $term));
             })
-            ->orderBy(in_array($this->sortField, ['name', 'gstin'], true) ? $this->sortField : 'name', $this->sortDirection)
+            ->orderBy($sort, $this->sortDirection === 'asc' ? 'asc' : 'desc')
             ->paginate($this->perPage);
 
         return view('livewire.control.masters.suppliers-panel', [
             'suppliers' => $suppliers,
+            'counts' => $counts,
+            'activeStatus' => $this->status,
+            'statuses' => [
+                ['key' => 'all', 'label' => 'All', 'tone' => 'all', 'icon' => 'users', 'foot' => 'All vendors'],
+                ['key' => 'active', 'label' => 'Active', 'tone' => 'active', 'icon' => 'badge-check', 'foot' => 'Buying from now'],
+                ['key' => 'no_terms', 'label' => 'No payment terms', 'tone' => 'hold', 'icon' => 'file-clock', 'foot' => 'No term on file'],
+                ['key' => 'inactive', 'label' => 'Inactive', 'tone' => 'hold', 'icon' => 'circle-pause', 'foot' => 'Not in use'],
+                ['key' => 'terms', 'label' => 'On payment terms', 'tone' => 'blacklist', 'icon' => 'wallet', 'foot' => 'Term on file'],
+            ],
             'terms' => PaymentTerm::orderBy('label')->get(),
             'types' => SupplierType::cases(),
             'documents' => $this->editingId
                 ? Document::where('documentable_type', (new Supplier)->getMorphClass())->where('documentable_id', $this->editingId)->latest()->get()
                 : collect(),
         ]);
+    }
+
+    private function normalizeStatus(): void
+    {
+        if (! in_array($this->status, ['all', 'active', 'no_terms', 'inactive', 'terms'], true)) {
+            $this->status = 'active';
+        }
     }
 
     private function nextCode(): string

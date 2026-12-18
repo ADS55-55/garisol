@@ -24,6 +24,23 @@ class Settings
         Cache::forget($this->cacheKey($key));
     }
 
+    /**
+     * Cash the proprietor put into the bank. It keeps Bank on the debit side.
+     */
+    public function openingCapital(string $asOn): float
+    {
+        $stored = $this->get('opening_capital', []);
+        if (! is_array($stored)) {
+            return 0.0;
+        }
+        $from = (string) ($stored['from'] ?? '2026-04-01');
+        if ($asOn < $from) {
+            return 0.0;
+        }
+
+        return round((float) ($stored['amount'] ?? 0), 2);
+    }
+
     public function company(): array
     {
         $stored = $this->get('company_profile', []);

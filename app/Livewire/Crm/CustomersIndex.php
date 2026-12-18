@@ -25,7 +25,7 @@ class CustomersIndex extends Component
     use WithDataTable;
     use WithPagination;
 
-    public string $workspace = 'CRM';
+    public string $workspace = 'CONTROL';
 
     #[Url(as: 'status', except: 'ACTIVE', history: true, keep: false)]
     public string $status = 'ACTIVE';
@@ -60,7 +60,7 @@ class CustomersIndex extends Component
         $user = auth()->user();
         $this->normalizeStatus();
 
-        $base = Customer::query()->ownedBy($user);
+        $base = Customer::query()->ownedBy($user)->where('in_main_book', true);
 
         $counts = [
             'all' => (clone $base)->count(),
@@ -102,6 +102,7 @@ class CustomersIndex extends Component
         if ($this->status !== 'waiting') {
             $customers = Customer::query()
                 ->ownedBy($user)
+                ->where('in_main_book', true)
                 ->with(['paymentTerm', 'grade'])
                 ->withMax('salesOrders as last_order_at', 'order_date')
                 ->when($statusFilter !== null, fn ($q) => $q->where('status', $statusFilter))

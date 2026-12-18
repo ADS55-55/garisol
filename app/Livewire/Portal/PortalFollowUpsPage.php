@@ -4,6 +4,7 @@ namespace App\Livewire\Portal;
 
 use App\Enums\FollowUpType;
 use App\Models\PaymentCommitment;
+use App\Models\Sample;
 use App\Models\Visit;
 use App\Services\VisitService;
 use App\Support\Navigation;
@@ -55,6 +56,37 @@ class PortalFollowUpsPage extends Component
             $this->authorize('view', $visit);
         }
 
+        $leadIds = $rows->pluck('lead_id')->filter()->unique()->values();
+        $customerIds = $rows->pluck('customer_id')->filter()->unique()->values();
+        $sampleQuery = Sample::query()->where(function ($q) use ($leadIds, $customerIds) {
+            if ($leadIds->isNotEmpty()) {
+                $q->orWhereIn('lead_id', $leadIds);
+            }
+            if ($customerIds->isNotEmpty()) {
+                $q->orWhereIn('customer_id', $customerIds);
+            }
+        });
+        $pendingKeys = ['lead' => [], 'customer' => []];
+        $givenKeys = ['lead' => [], 'customer' => []];
+        if ($leadIds->isNotEmpty() || $customerIds->isNotEmpty()) {
+            foreach ((clone $sampleQuery)->where('status', 'pending_approval')->get(['lead_id', 'customer_id']) as $sample) {
+                if ($sample->lead_id) {
+                    $pendingKeys['lead'][(int) $sample->lead_id] = true;
+                }
+                if ($sample->customer_id) {
+                    $pendingKeys['customer'][(int) $sample->customer_id] = true;
+                }
+            }
+            foreach ((clone $sampleQuery)->where('sample_given', true)->get(['lead_id', 'customer_id']) as $sample) {
+                if ($sample->lead_id) {
+                    $givenKeys['lead'][(int) $sample->lead_id] = true;
+                }
+                if ($sample->customer_id) {
+                    $givenKeys['customer'][(int) $sample->customer_id] = true;
+                }
+            }
+        }
+
         return view('livewire.portal.follow-ups-page', [
             'rows' => $rows,
             'today' => $today,
@@ -62,6 +94,8 @@ class PortalFollowUpsPage extends Component
             'commitments' => $this->type === '' || $this->type === 'BILLING'
                 ? PaymentCommitment::query()->where('user_id', $user->id)->with('customer')->orderBy('follow_up_on')->limit(12)->get()
                 : collect(),
+            'pendingSampleKeys' => $pendingKeys,
+            'givenSampleKeys' => $givenKeys,
             'typeOptions' => [
                 ['value' => '', 'label' => 'All'],
                 ['value' => FollowUpType::VISIT->value, 'label' => 'Visit'],

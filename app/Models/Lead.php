@@ -13,6 +13,8 @@ class Lead extends BusinessModel
     {
         return [
             'status' => LeadStatus::class,
+            'promoted_at' => 'datetime',
+            'sample_given_at' => 'datetime',
             'products_discussed' => 'array',
             'onboarding_draft' => 'array',
             'onboarding_resume_step' => 'integer',
@@ -27,6 +29,11 @@ class Lead extends BusinessModel
     public function metBy()
     {
         return $this->belongsTo(User::class, 'met_by_id');
+    }
+
+    public function crmCustomer()
+    {
+        return $this->belongsTo(Customer::class, 'crm_customer_id');
     }
 
     public function convertedCustomer()
@@ -47,6 +54,20 @@ class Lead extends BusinessModel
     public function visits()
     {
         return $this->hasMany(Visit::class);
+    }
+
+    public function samples()
+    {
+        return $this->hasMany(Sample::class);
+    }
+
+    public function hasReceivedSample(): bool
+    {
+        if ($this->sample_given_at) {
+            return true;
+        }
+
+        return $this->samples()->where('sample_given', true)->exists();
     }
 
     public function approvalRequests()

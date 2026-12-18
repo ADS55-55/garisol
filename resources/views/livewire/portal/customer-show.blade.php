@@ -1,7 +1,7 @@
 <section class="portal-pad">
     <div class="gr-between" style="margin-bottom:12px;align-items:flex-start">
         <div>
-            <div class="gr-mono gr-quiet">{{ $customer->customer_code }}</div>
+            <div class="gr-mono gr-quiet">{{ $customer->customer_code }} · {{ $customer->in_main_book ? 'Customer' : 'CRM customer' }}</div>
             <h1 class="gr-heading" style="font-size:22px;margin:4px 0">{{ $customer->name }}</h1>
             <p class="gr-subheading" style="margin:0">{{ $customer->city }} @include('partials.grade-badge', ['customer' => $customer])</p>
             @if ($customer->grade)
@@ -20,13 +20,15 @@
 
     <div class="portal-exist-actions">
         @can('create', App\Models\SalesOrder::class)
+            @if ($customer->canPlaceOrder())
             <a href="{{ route('portal.orders.create', ['customer' => $customer->id]) }}" class="portal-exist-action" wire:navigate>
                 <span class="portal-exist-action-icon"><i data-lucide="package"></i></span>
                 <span class="portal-exist-action-text">
                     <strong>New order</strong>
-                    <small>Select items or upload a paper order</small>
+                    <small>{{ $customer->in_main_book ? 'Select items or upload a paper order' : '100% advance only' }}</small>
                 </span>
             </a>
+            @endif
         @endcan
         <a href="{{ route('portal.customers.collect', $customer) }}" class="portal-exist-action" wire:navigate>
             <span class="portal-exist-action-icon"><i data-lucide="wallet-cards"></i></span>

@@ -40,6 +40,31 @@ class NewCustomerResolver implements ApprovalResolver
 
         DB::transaction(function () use ($request) {
             $data = array_merge($request->payload ?? [], $request->resolved_value ?? []);
+
+            if (! empty($data['customer_id'])) {
+                $customer = Customer::query()->findOrFail($data['customer_id']);
+                $customer->update([
+                    'in_main_book' => true,
+                    'status' => CustomerStatus::ACTIVE,
+                    'approved_by_id' => $request->l2_by_id ?? $request->l1_by_id,
+                    'approved_at' => now(),
+                ]);
+
+                if (! empty($data['lead_id'])) {
+                    Lead::query()->whereKey($data['lead_id'])->update([
+                        'status' => LeadStatus::CONVERTED,
+                        'converted_customer_id' => $customer->id,
+                    ]);
+                }
+
+                $request->forceFill([
+                    'entity_type' => Customer::class,
+                    'entity_id' => $customer->id,
+                ])->save();
+
+                return;
+            }
+
             // Customer always belongs to the agent who submitted onboarding.
             $ownerId = (int) $request->requested_by_id;
             $leadId = $data['lead_id'] ?? null;
@@ -70,6 +95,7 @@ class NewCustomerResolver implements ApprovalResolver
                     : 'master',
                 'owner_id' => $ownerId,
                 'status' => CustomerStatus::ACTIVE,
+                'in_main_book' => true,
                 'onboarded_from_lead_id' => $leadId,
                 'approved_by_id' => $request->l2_by_id ?? $request->l1_by_id,
                 'approved_at' => now(),

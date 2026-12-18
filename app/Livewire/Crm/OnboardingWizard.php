@@ -2,21 +2,17 @@
 
 namespace App\Livewire\Crm;
 
-use App\Enums\ApprovalType;
 use App\Enums\FollowUpType;
 use App\Enums\LeadStatus;
 use App\Enums\VisitOutcome;
 use App\Enums\VisitType;
 use App\Http\Requests\Crm\SubmitOnboardingRequest;
 use App\Models\Customer;
-use App\Models\CustomerGrade;
 use App\Models\Lead;
 use App\Models\PaymentTerm;
 use App\Models\Product;
 use App\Models\Visit;
-use App\Services\ApprovalService;
-use App\Services\GradeService;
-use App\Services\StorageService;
+use App\Services\CrmCustomerService;
 use App\Services\VisitService;
 use App\Support\Navigation;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -37,8 +33,9 @@ class OnboardingWizard extends Component
         1 => 'KYC',
         2 => 'Commercial',
         3 => 'Documents',
-        4 => 'Review',
     ];
+
+    public const LAST_STEP = 3;
 
     public string $workspace = 'CRM';
 
@@ -90,7 +87,7 @@ class OnboardingWizard extends Component
     {
         $this->validateStep($this->step);
         $this->persistDraft($this->step + 1);
-        $this->step = min(4, $this->step + 1);
+        $this->step = min(self::LAST_STEP, $this->step + 1);
     }
 
     public function prevStep(): void
@@ -102,10 +99,10 @@ class OnboardingWizard extends Component
     public function openFollowUpModal(): void
     {
         abort_unless($this->portalMode && $this->leadId, 403);
-        abort_unless($this->step < 4, 422, 'Finish review by submitting for approval.');
+        abort_unless($this->step < self::LAST_STEP, 422, 'Save them as a CRM customer from this step.');
         $this->authorize('create', Visit::class);
 
-        $nextStep = min(4, $this->step + 1);
+        $nextStep = min(self::LAST_STEP, $this->step + 1);
         $this->follow_up_action = $this->defaultFollowUpAction($nextStep);
         $this->follow_up_date = now()->addDay()->toDateString();
         $this->followUpError = '';
@@ -122,7 +119,7 @@ class OnboardingWizard extends Component
     public function scheduleOnboardingFollowUp(VisitService $visits)
     {
         abort_unless($this->portalMode && $this->leadId, 403);
-        abort_unless($this->step < 4, 422);
+        abort_unless($this->step < self::LAST_STEP, 422);
         $this->authorize('create', Visit::class);
 
         $lead = Lead::ownedBy(auth()->user())->findOrFail($this->leadId);
@@ -148,7 +145,7 @@ class OnboardingWizard extends Component
             'follow_up_date.required' => 'When will you come back?',
         ])->validate();
 
-        $resumeStep = min(4, $this->step + 1);
+        $resumeStep = min(self::LAST_STEP, $this->step + 1);
         $currentLabel = self::STEP_LABELS[$this->step];
         $nextLabel = self::STEP_LABELS[$resumeStep];
 
@@ -183,7 +180,7 @@ class OnboardingWizard extends Component
         return $this->redirect(route('portal.followups', ['type' => FollowUpType::ONBOARDING->value]));
     }
 
-    public function submit(ApprovalService $approvals, StorageService $storage)
+    public function submit(CrmCustomerService $crm)
     {
         $this->authorize('create', Customer::class);
         $this->validateStep(1);
@@ -193,80 +190,52 @@ class OnboardingWizard extends Component
         $payload['gst_cert'] = $this->gst_cert;
         $payload['pan_file'] = $this->pan_file;
         $payload['cheque_leaf'] = $this->cheque_leaf;
-        $payload['owner_id'] = $payload['owner_id'] ?: auth()->id();
+        if ($this->leadId) {
+            $payload['owner_id'] = Lead::query()->whereKey($this->leadId)->value('met_by_id') ?: auth()->id();
+        } else {
+            $payload['owner_id'] = $payload['owner_id'] ?: auth()->id();
+        }
 
         try {
             $validated = Validator::make($payload, (new SubmitOnboardingRequest)->rules(), (new SubmitOnboardingRequest)->messages())->validate();
         } catch (ValidationException $e) {
-            // Surface issues on Review — previously errors were invisible here.
             $this->step = $this->stepForFirstError(array_keys($e->errors()));
             throw $e;
         }
 
         unset($validated['gst_cert'], $validated['pan_file'], $validated['cheque_leaf']);
 
+        if (! $crm->isFullAdvance($validated['payment_term_id'] ?? null)) {
+            $this->step = 2;
+            throw ValidationException::withMessages([
+                'form.payment_term_id' => 'Choose 100% advance to onboard. They can place an order once this is saved.',
+            ]);
+        }
+
         $lead = null;
         if ($this->leadId) {
             $lead = Lead::ownedBy(auth()->user())->findOrFail($this->leadId);
             $this->authorize('update', $lead);
-            abort_unless($lead->status === LeadStatus::OPEN, 422, 'This lead is no longer open for onboarding.');
-            $validated['lead_id'] = $lead->id;
+            abort_unless(in_array($lead->status, [LeadStatus::OPEN, LeadStatus::CONVERTING], true), 422, 'This lead is no longer open for onboarding.');
+            abort_if($lead->crm_customer_id && $lead->crmCustomer?->in_main_book, 422, 'This lead is already in the main customer book.');
         }
 
-        $context = [
-            'lead_visit_count' => $lead?->visits()->count() ?? 0,
-            'met_by' => $lead?->metBy?->name ?? auth()->user()->name,
-            'met_by_id' => $lead?->met_by_id ?? auth()->id(),
-            'risk_summary' => $this->priceRiskSummary($validated),
-        ];
+        $customer = $crm->onboard(auth()->user(), $validated, $lead, [
+            'gst_cert' => $this->gst_cert,
+            'pan_file' => $this->pan_file,
+            'cheque_leaf' => $this->cheque_leaf,
+        ]);
 
-        $request = $approvals->create(
-            ApprovalType::NEW_CUSTOMER,
-            auth()->user(),
-            $validated,
-            $context,
-            $lead,
-        );
-
-        if ($this->gst_cert) {
-            $storage->attachMedia($request, $this->gst_cert, 'gst_cert');
-        }
-        if ($this->pan_file) {
-            $storage->attachMedia($request, $this->pan_file, 'pan');
-        }
-        if ($this->cheque_leaf) {
-            $storage->attachMedia($request, $this->cheque_leaf, 'cheque_leaf');
-        }
-
-        if ($lead) {
-            $lead->update([
-                'status' => LeadStatus::CONVERTING,
-                'onboarding_draft' => null,
-                'onboarding_resume_step' => null,
-            ]);
-
-            // Close any open onboarding chases (pause / sent-back / rejected).
-            Visit::query()
-                ->where('lead_id', $lead->id)
-                ->where('follow_up_type', FollowUpType::ONBOARDING)
-                ->whereNotNull('next_action_date')
-                ->update(['next_action_date' => null]);
-        }
-
-        $this->submittedApprovalId = $request->id;
         $this->showFollowUpModal = false;
-        $this->flash = 'Submitted for approval #'.$request->id.' — waiting in Command → Approvals → New customer.';
+        $this->flash = $customer->name.' is now a CRM customer. They can place an order on 100% advance. Request them as an actual customer when you are ready.';
 
         if ($this->portalMode) {
-            session()->flash(
-                'portal_flash',
-                'Onboarding submitted. Approval #'.$request->id.' is in Command → Approvals (New customer).'
-            );
+            session()->flash('portal_flash', $this->flash);
 
-            return $this->redirect(route('portal.today'));
+            return $this->redirect(route('portal.customers', ['book' => 'crm']));
         }
 
-        $this->step = 4;
+        return $this->redirect(route('crm.customers'));
     }
 
     private function normalizedPayload(): array
@@ -282,10 +251,29 @@ class OnboardingWizard extends Component
         }
 
         if (isset($payload['payment_term_id']) && $payload['payment_term_id'] === '') {
-            $payload['payment_term_id'] = null;
+            $payload['payment_term_id'] = $this->defaultAdvanceTermId();
         }
 
+        $payload['credit_limit'] = 0;
+        $payload['credit_period_days'] = 0;
+        $payload['grade_id'] = null;
+
         return $payload;
+    }
+
+    private function advanceTerms()
+    {
+        return PaymentTerm::query()
+            ->where('advance_pct', '>=', 100)
+            ->orderBy('label')
+            ->get();
+    }
+
+    private function defaultAdvanceTermId(): ?int
+    {
+        $id = PaymentTerm::query()->where('advance_pct', '>=', 100)->orderBy('id')->value('id');
+
+        return $id ? (int) $id : null;
     }
 
     /**
@@ -311,11 +299,10 @@ class OnboardingWizard extends Component
 
     public function render()
     {
-        $nextLabel = $this->step < 4 ? self::STEP_LABELS[min(4, $this->step + 1)] : null;
+        $nextLabel = $this->step < self::LAST_STEP ? self::STEP_LABELS[min(self::LAST_STEP, $this->step + 1)] : null;
 
         $view = view('livewire.crm.onboarding-wizard', [
-            'terms' => PaymentTerm::orderBy('label')->get(),
-            'grades' => CustomerGrade::query()->where('is_active', true)->orderBy('rank')->get(),
+            'terms' => $this->advanceTerms(),
             'products' => Product::query()->where('is_active', true)->with('category')->orderBy('name')->get(),
             'lead' => $this->leadId ? Lead::find($this->leadId) : null,
             'portalMode' => $this->portalMode,
@@ -360,16 +347,16 @@ class OnboardingWizard extends Component
             'account_no' => $draft['bank_details']['account_no'] ?? '',
             'ifsc' => $draft['bank_details']['ifsc'] ?? '',
         ];
-        $this->form['payment_term_id'] = $draft['payment_term_id'] ?? null;
-        $this->form['credit_limit'] = $draft['credit_limit'] ?? 0;
-        $this->form['credit_period_days'] = $draft['credit_period_days'] ?? 30;
-        $this->form['grade_id'] = $draft['grade_id'] ?? GradeService::defaultGradeId();
+        $this->form['payment_term_id'] = $draft['payment_term_id'] ?? $this->defaultAdvanceTermId();
+        $this->form['credit_limit'] = 0;
+        $this->form['credit_period_days'] = 0;
+        $this->form['grade_id'] = null;
         $this->form['price_mode'] = $draft['price_mode'] ?? 'master';
         $this->form['price_rates'] = is_array($draft['price_rates'] ?? null) ? $draft['price_rates'] : [];
-        $this->form['owner_id'] = $draft['owner_id'] ?? auth()->id();
+        $this->form['owner_id'] = $lead->met_by_id ?: ($draft['owner_id'] ?? auth()->id());
 
         $resume = (int) ($lead->onboarding_resume_step ?: 1);
-        $this->step = max(1, min(4, $resume));
+        $this->step = max(1, min(self::LAST_STEP, $resume));
 
         if ($return) {
             $status = ($return['status'] ?? '') === 'REJECTED' ? 'rejected' : 'sent back';
@@ -393,16 +380,15 @@ class OnboardingWizard extends Component
 
         $lead->update([
             'onboarding_draft' => $this->form,
-            'onboarding_resume_step' => max(1, min(4, $resumeStep)),
+            'onboarding_resume_step' => max(1, min(self::LAST_STEP, $resumeStep)),
         ]);
     }
 
     private function defaultFollowUpAction(int $nextStep): string
     {
         return match ($nextStep) {
-            2 => 'Continue commercial terms (payment term, credit limit)',
-            3 => 'Collect remaining documents (GST / PAN / cheque)',
-            4 => 'Review details and submit for approval',
+            2 => 'Continue commercial terms (100% advance)',
+            3 => 'Collect remaining documents (GST / PAN / cheque), then save as a CRM customer',
             default => 'Continue onboarding',
         };
     }
@@ -424,19 +410,21 @@ class OnboardingWizard extends Component
         }
 
         if ($step === 2) {
+            $this->form['payment_term_id'] = $this->form['payment_term_id'] ?: $this->defaultAdvanceTermId();
             $this->validate([
                 'form.payment_term_id' => ['required', 'exists:payment_terms,id'],
-                'form.credit_limit' => ['required', 'numeric', 'min:0'],
-                'form.credit_period_days' => ['required', 'integer', 'min:0', 'max:365'],
-                'form.grade_id' => ['nullable', 'exists:customer_grades,id'],
-                'form.price_mode' => ['required', 'in:master,master_custom,custom'],
             ], [
-                'form.payment_term_id.required' => 'Choose a payment term to finish Commercial.',
+                'form.payment_term_id.required' => 'Choose 100% advance to finish Commercial.',
             ]);
-            $this->assertRates();
-            if ($this->getErrorBag()->has('form.price_rates')) {
+            $this->form['price_mode'] = 'master';
+            $this->form['credit_limit'] = 0;
+            $this->form['credit_period_days'] = 0;
+            $this->form['grade_id'] = null;
+
+            $term = PaymentTerm::query()->find($this->form['payment_term_id'] ?? null);
+            if (! $term || (float) $term->advance_pct < 100) {
                 throw ValidationException::withMessages([
-                    'form.price_rates' => $this->getErrorBag()->first('form.price_rates'),
+                    'form.payment_term_id' => 'CRM onboarding is 100% advance only. No credit is given here.',
                 ]);
             }
         }
@@ -461,10 +449,10 @@ class OnboardingWizard extends Component
                 'account_no' => '',
                 'ifsc' => '',
             ],
-            'payment_term_id' => null,
+            'payment_term_id' => $this->defaultAdvanceTermId(),
             'credit_limit' => 0,
-            'credit_period_days' => 30,
-            'grade_id' => GradeService::defaultGradeId(),
+            'credit_period_days' => 0,
+            'grade_id' => null,
             'price_mode' => 'master',
             'price_rates' => [],
             'owner_id' => auth()->id(),

@@ -69,7 +69,7 @@ class WorkspaceNavigationTest extends TestCase
             ->assertOk()
             ->assertSee('Debit Notes');
 
-        foreach (['accounts.receivables', 'accounts.receipts', 'accounts.cheques', 'accounts.ledger', 'accounts.tally', 'crm.team', 'crm.visits', 'crm.visit-reports', 'crm.followups', 'crm.pipeline', 'crm.pricelists', 'crm.customers'] as $name) {
+        foreach (['accounts.receivables', 'accounts.receipts', 'accounts.cheques', 'accounts.ledger', 'accounts.tally', 'crm.team', 'crm.visits', 'crm.visit-reports', 'crm.followups', 'crm.pipeline', 'crm.customers', 'control.pricing.buyer', 'control.pricing.supplier'] as $name) {
             $this->actingAs($admin)->get(route($name))->assertOk();
         }
 

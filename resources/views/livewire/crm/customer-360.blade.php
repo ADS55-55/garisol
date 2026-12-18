@@ -39,10 +39,20 @@
             @endif
         </div>
         <div class="c360-actions">
-            <a href="{{ route('crm.customers') }}" class="gr-btn" wire:navigate>All customers</a>
+            <a href="{{ $customer->in_main_book ? route('control.customers') : route('crm.customers') }}" class="gr-btn" wire:navigate>{{ $customer->in_main_book ? 'All customers' : 'CRM customers' }}</a>
+            @if (! $customer->in_main_book)
+                @can('create', App\Models\Customer::class)
+                    <button type="button" class="gr-btn primary" wire:click="transfer" @disabled($transferPending)>
+                        {{ $transferPending ? 'Waiting for approval' : 'Request as customer' }}
+                    </button>
+                @endcan
+            @endif
             @can('create', App\Models\Visit::class)
                 <button type="button" class="gr-btn" onclick="Livewire.dispatch('open-log-visit', { customerId: {{ $customer->id }} })">Log visit</button>
             @endcan
+            @if (auth()->user()->can('inventory.create') || auth()->user()->can('create', App\Models\Visit::class))
+                <button type="button" class="gr-btn" onclick="Livewire.dispatch('open-give-sample', { customerId: {{ $customer->id }} })">Give sample</button>
+            @endif
             <a
                 href="{{ route('crm.customers.buyer-login', $customer) }}"
                 class="gr-btn primary"
@@ -68,7 +78,6 @@
             'overview' => 'Overview',
             'profile' => 'Profile',
             'commercial' => 'Commercial',
-            'prices' => 'Price List',
             'orders' => 'Orders',
             'invoices' => 'Invoices',
             'samples' => 'Samples',
@@ -411,89 +420,6 @@
         </div>
     @endif
 
-    @if ($tab === 'prices')
-        @php $mode = $customer->price_mode ?: 'master'; @endphp
-        <div class="pl-scopes">
-            @can('update', $customer)
-                <button type="button" class="{{ $mode === 'master' ? 'on' : '' }}" wire:click="setPriceMode('master')" @if($mode !== 'master') wire:confirm="Change it to the master rate?" @endif>Master rate</button>
-                <button type="button" class="{{ $mode === 'master_custom' ? 'on' : '' }}" wire:click="setPriceMode('master_custom')" @if($mode !== 'master_custom') wire:confirm="Change it to Master + custom?" @endif>Master + custom</button>
-                <button type="button" class="{{ $mode === 'custom' ? 'on' : '' }}" wire:click="setPriceMode('custom')" @if($mode !== 'custom') wire:confirm="Are you sure you want to shift to Custom?" @endif>Custom rate</button>
-            @else
-                <span class="pl-badge ok">
-                    @if ($mode === 'custom') Custom rate
-                    @elseif ($mode === 'master_custom') Master + custom
-                    @else Master rate
-                    @endif
-                </span>
-            @endcan
-            <label class="pl-cat">
-                <span>Category</span>
-                <select wire:change="setPriceCategory($event.target.value)">
-                    <option value="">All ({{ $priceCategories->sum('products_count') }})</option>
-                    @foreach ($priceCategories as $cat)
-                        @if ($cat->products_count > 0)
-                            <option value="{{ $cat->id }}" @selected((string) $priceCategory === (string) $cat->id)>{{ $cat->name }} ({{ $cat->products_count }})</option>
-                        @endif
-                    @endforeach
-                </select>
-            </label>
-            <label class="pl-search">
-                <i data-lucide="search"></i>
-                <input placeholder="Search code or name" wire:model.live.debounce.300ms="priceSearch">
-            </label>
-        </div>
-        <div class="pl-grid">
-            @forelse ($prices as $product)
-                @php
-                    $bundle = $rateByProduct->get($product->id) ?? ['active' => null, 'pending' => null];
-                    $activeLine = $bundle['active'] ?? null;
-                    $pendingLine = $bundle['pending'] ?? null;
-                    $usesCustom = $mode !== 'master' && $activeLine;
-                    $shown = $usesCustom ? $activeLine->special_rate : $product->standard_price;
-                @endphp
-                <article class="pl-card {{ (float) $product->standard_price > 0 ? 'is-priced' : 'needs-price' }}">
-                    <div class="pl-card-top">
-                        <div>
-                            <div class="pl-code">{{ $product->item_code ?: '—' }}</div>
-                            <div class="pl-sub">{{ $product->category?->name ?: 'Uncategorised' }} · {{ $product->name }}</div>
-                        </div>
-                        <span class="pl-badge {{ $pendingLine ? 'attn' : ($usesCustom ? 'ok' : '') }}">
-                            @if ($pendingLine) Waiting
-                            @elseif ($usesCustom) Custom
-                            @else Master
-                            @endif
-                        </span>
-                    </div>
-                    <div class="pl-unit">Unit · <b>{{ $product->uom ?: '—' }}</b></div>
-                    <div class="pl-preview {{ (float) $shown > 0 ? 'is-set' : 'is-empty' }}">
-                        <b>{{ (float) $shown > 0 ? format_inr($shown) : '—' }}</b>
-                        <span>{{ $usesCustom ? 'Current rate' : 'Master rate' }}</span>
-                    </div>
-                    <div class="pl-chips">
-                        <span>Master {{ format_inr($product->standard_price) }}</span>
-                        <span>Floor {{ format_inr($product->floor_price) }}</span>
-                        @if ($pendingLine)
-                            <span>Requested {{ format_inr($pendingLine->special_rate) }}</span>
-                        @endif
-                    </div>
-                    <div class="pl-foot">
-                        <span>{{ $pendingLine ? 'Keeps this rate until the change is approved' : ($usesCustom ? 'Custom line' : 'Uses the master rate') }}</span>
-                        @can('update', $customer)
-                            <button type="button" class="gr-btn sm primary" wire:click="openProductRate({{ $product->id }})">Set price</button>
-                        @endcan
-                    </div>
-                </article>
-            @empty
-                <div class="pl-empty">No products match this view.</div>
-            @endforelse
-        </div>
-        @if ($prices instanceof \Illuminate\Pagination\LengthAwarePaginator)
-            <div class="pl-bottom">
-                <x-data-table-pagination :paginator="$prices" />
-            </div>
-        @endif
-    @endif
-
     @if ($tab === 'orders')
         <div class="gr-between" style="margin-bottom:12px">
             <div class="gr-kpi-label">Orders</div>
@@ -580,6 +506,15 @@
 
     @if ($tab === 'samples')
         @php $customerSamples = \App\Models\Sample::query()->where('customer_id', $customer->id)->with('versions')->latest()->get(); @endphp
+        <div class="iv-list-bar" style="margin-bottom:12px">
+            <div>
+                @if (auth()->user()->can('inventory.create') || auth()->user()->can('create', App\Models\Visit::class))
+                    <button type="button" class="gr-btn primary sm" onclick="Livewire.dispatch('open-give-sample', { customerId: {{ $customer->id }} })">Give sample</button>
+                @endif
+            </div>
+            <div></div>
+            <div></div>
+        </div>
         <div class="gr-table-wrap">
             <table class="gr-table">
                 <thead>
@@ -597,7 +532,7 @@
                             <td class="gr-mono">{{ $sample->sample_no }}</td>
                             <td>{{ $sample->product_name }}</td>
                             <td>{{ $sample->version_label }}</td>
-                            <td>{{ str_replace('_', ' ', $sample->status) }}</td>
+                            <td>{{ $sample->sample_given ? 'Sample given' : str_replace('_', ' ', $sample->status) }}</td>
                             <td>{{ $sample->result ?: ($sample->versions->last()?->result ?: '—') }}</td>
                         </tr>
                     @empty
@@ -647,6 +582,28 @@
     @endif
 
     @if ($tab === 'ledger')
+        @php
+            $billed = collect($ledger)->sum('debit');
+            $collected = collect($ledger)->sum('credit');
+            $due = $billed - $collected;
+        @endphp
+        <div class="c360-kpi-grid" style="margin-bottom:14px">
+            <div class="c360-kpi">
+                <div class="c360-kpi-label">Debit · they owe</div>
+                <div class="c360-kpi-value">{{ format_inr($billed) }}</div>
+                <div class="c360-kpi-foot">Invoices raised on this customer</div>
+            </div>
+            <div class="c360-kpi">
+                <div class="c360-kpi-label">Credit · they paid</div>
+                <div class="c360-kpi-value is-ok">{{ format_inr($collected) }}</div>
+                <div class="c360-kpi-foot">Receipts cleared against invoices</div>
+            </div>
+            <div class="c360-kpi">
+                <div class="c360-kpi-label">Balance due</div>
+                <div class="c360-kpi-value {{ $due > 0 ? 'is-due' : '' }}">{{ format_inr($due) }}</div>
+                <div class="c360-kpi-foot">Debit minus credit</div>
+            </div>
+        </div>
         <div class="gr-between" style="margin-bottom:12px">
             <div class="gr-kpi-label">Ledger</div>
             <button type="button" class="gr-btn" wire:click="exportLedgerCsv">Export CSV</button>
@@ -797,61 +754,6 @@
         </div>
     </div>
     @endteleport
-@endif
-
-@if ($showRateModal)
-    <div class="gr-modal-backdrop" wire:click.self="$set('showRateModal', false)">
-        <div class="gr-modal">
-            <div class="gr-modal-head">
-                <div>
-                    <strong>Set rate</strong>
-                    <p>This goes to approval before it is used on orders.</p>
-                </div>
-                <button type="button" class="gr-icon-btn" wire:click="$set('showRateModal', false)"><i data-lucide="x"></i></button>
-            </div>
-            <div class="gr-modal-body">
-                @php $rateProduct = collect($products)->firstWhere('id', (int) ($rateForm['product_id'] ?? 0)); @endphp
-                @if ($rateProduct)
-                    <p class="pl-modal-kicker">{{ $rateProduct->item_code }} · {{ $rateProduct->name }}</p>
-                @endif
-                <div class="pl-modal-grid">
-                    @unless ($rateProduct)
-                        <label class="span-2">
-                            <span>Product</span>
-                            <select class="gr-input" wire:model="rateForm.product_id">
-                                <option value="">Select…</option>
-                                @foreach ($products as $product)
-                                    <option value="{{ $product->id }}">{{ $product->item_code }} — {{ $product->name }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                    @endunless
-                    <label>
-                        <span>Rate</span>
-                        <div class="pl-rupee"><b>₹</b><input type="number" step="0.01" min="0" wire:model="rateForm.special_rate"></div>
-                    </label>
-                    <label>
-                        <span>Master / floor</span>
-                        <input class="gr-input" readonly value="{{ $rateProduct ? format_inr($rateProduct->standard_price).' / '.format_inr($rateProduct->floor_price) : '—' }}">
-                    </label>
-                    <label>
-                        <span>Valid from</span>
-                        <input class="gr-input" type="date" wire:model="rateForm.valid_from">
-                    </label>
-                    <label>
-                        <span>Valid till</span>
-                        <input class="gr-input" type="date" wire:model="rateForm.valid_to">
-                    </label>
-                </div>
-                @error('product_id') <div class="gr-error">{{ $message }}</div> @enderror
-                @error('special_rate') <div class="gr-error">{{ $message }}</div> @enderror
-            </div>
-            <div class="gr-modal-foot">
-                <button type="button" class="gr-btn" wire:click="$set('showRateModal', false)">Cancel</button>
-                <button type="button" class="gr-btn primary" wire:click="submitSpecialRate">Submit for approval</button>
-            </div>
-        </div>
-    </div>
 @endif
 
 @if ($showBuyerLoginModal)

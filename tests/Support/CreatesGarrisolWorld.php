@@ -81,7 +81,8 @@ trait CreatesGarrisolWorld
 
     protected function makeCustomer(User $owner, float $creditLimit = 100000): Customer
     {
-        $term = PaymentTerm::query()->firstOrFail();
+        $term = PaymentTerm::query()->where('advance_pct', '<', 100)->orderBy('credit_days')->first()
+            ?? PaymentTerm::query()->firstOrFail();
 
         return Customer::withoutEvents(fn () => Customer::create([
             'customer_code' => app(NumberSeriesService::class)->next('CUSTOMER'),

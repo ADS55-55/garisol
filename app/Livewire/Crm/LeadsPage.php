@@ -3,9 +3,13 @@
 namespace App\Livewire\Crm;
 
 use App\Enums\LeadStatus;
+use App\Enums\VisitOutcome;
+use App\Enums\VisitType;
 use App\Livewire\Concerns\WithDataTable;
 use App\Models\Lead;
 use App\Models\LeadSource;
+use App\Models\Visit;
+use App\Services\VisitService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -29,6 +33,20 @@ class LeadsPage extends Component
     public string $stage = 'all';
 
     public bool $showModal = false;
+
+    public bool $showDetail = false;
+
+    public ?int $detailId = null;
+
+    public string $modalStep = 'details';
+
+    public ?int $createdLeadId = null;
+
+    public string $visitResponse = '';
+
+    public string $visitOutcome = '';
+
+    public bool $giveSample = false;
 
     public array $form = [];
 
@@ -76,11 +94,36 @@ class LeadsPage extends Component
     {
         $this->authorize('create', Lead::class);
         $this->resetForm();
+        $this->modalStep = 'details';
+        $this->createdLeadId = null;
+        $this->visitResponse = '';
+        $this->visitOutcome = '';
+        $this->giveSample = false;
         $this->showModal = true;
     }
 
-    public function save(): void
+    public function openDetail(int $id): void
     {
+        $lead = Lead::ownedBy(auth()->user())->findOrFail($id);
+        $this->authorize('view', $lead);
+        $this->detailId = $lead->id;
+        $this->showDetail = true;
+    }
+
+    public function closeDetail(): void
+    {
+        $this->showDetail = false;
+        $this->detailId = null;
+    }
+
+    public function save(VisitService $visits)
+    {
+        if ($this->modalStep === 'visit') {
+            $this->saveVisit($visits);
+
+            return;
+        }
+
         $this->authorize('create', Lead::class);
 
         $payload = $this->form;
@@ -106,7 +149,7 @@ class LeadsPage extends Component
             $source = LeadSource::query()->find($validated['lead_source_id']);
         }
 
-        Lead::create([
+        $lead = Lead::create([
             'company_name' => $validated['company_name'],
             'contact_name' => $validated['contact_name'],
             'phone' => $validated['phone'] ?? '',
@@ -119,7 +162,73 @@ class LeadsPage extends Component
             'status' => LeadStatus::OPEN,
         ]);
 
-        $this->flash = 'Lead created.';
+        $this->createdLeadId = $lead->id;
+        $this->modalStep = 'visit';
+        $this->visitOutcome = '';
+        $this->visitResponse = '';
+        $this->giveSample = false;
+    }
+
+    public function updatedGiveSample($value): void
+    {
+        if ($value) {
+            $this->visitOutcome = VisitOutcome::NEGOTIATING->value;
+        }
+    }
+
+    public function saveVisit(VisitService $visits): void
+    {
+        $this->authorize('create', Visit::class);
+        $lead = Lead::ownedBy(auth()->user())->findOrFail($this->createdLeadId);
+        $this->authorize('update', $lead);
+
+        if ($this->giveSample) {
+            $this->visitOutcome = VisitOutcome::NEGOTIATING->value;
+        }
+
+        $validated = Validator::make([
+            'visitResponse' => $this->visitResponse,
+            'visitOutcome' => $this->visitOutcome,
+        ], [
+            'visitResponse' => ['required', 'string', 'min:3', 'max:2000'],
+            'visitOutcome' => ['required', 'in:INTERESTED,NEGOTIATING,NOT_INTERESTED'],
+        ], [
+            'visitResponse.required' => 'Note what they said.',
+            'visitOutcome.required' => 'Choose how the meeting went.',
+        ])->validate();
+
+        $interested = $validated['visitOutcome'] === VisitOutcome::INTERESTED->value;
+
+        $visits->log(auth()->user(), [
+            'lead_id' => $lead->id,
+            'visit_type' => VisitType::NEW,
+            'visit_date' => now(),
+            'customer_response' => $validated['visitResponse'],
+            'outcome' => VisitOutcome::from($validated['visitOutcome']),
+            'products_discussed' => $lead->products_discussed ?? [],
+            'follow_up_owner_id' => auth()->id(),
+        ]);
+
+        if ($this->giveSample) {
+            $this->showModal = false;
+            $this->resetForm();
+            $this->flash = 'Visit saved as Negotiating. Choose inventory for the sample.';
+            $this->dispatch('open-give-sample', leadId: $lead->id);
+
+            return;
+        }
+
+        if ($interested) {
+            $lead->update(['promoted_at' => now()]);
+            $this->showModal = false;
+            $this->flash = $lead->company_name.' is a CRM customer. Continue onboarding when you have the KYC.';
+
+            $this->redirect(route('crm.customers'));
+
+            return;
+        }
+
+        $this->flash = 'Visit saved. They stay a lead until onboarding.';
         $this->showModal = false;
         $this->resetForm();
     }
@@ -129,11 +238,11 @@ class LeadsPage extends Component
         $user = auth()->user();
 
         $counts = [
-            'all' => Lead::query()->ownedBy($user)->count(),
-            LeadStatus::OPEN->value => Lead::query()->ownedBy($user)->where('status', LeadStatus::OPEN)->count(),
-            LeadStatus::CONVERTING->value => Lead::query()->ownedBy($user)->where('status', LeadStatus::CONVERTING)->count(),
-            LeadStatus::CONVERTED->value => Lead::query()->ownedBy($user)->where('status', LeadStatus::CONVERTED)->count(),
-            LeadStatus::DROPPED->value => Lead::query()->ownedBy($user)->where('status', LeadStatus::DROPPED)->count(),
+            'all' => Lead::query()->ownedBy($user)->whereNull('crm_customer_id')->count(),
+            LeadStatus::OPEN->value => Lead::query()->ownedBy($user)->whereNull('crm_customer_id')->where('status', LeadStatus::OPEN)->count(),
+            LeadStatus::CONVERTING->value => Lead::query()->ownedBy($user)->whereNull('crm_customer_id')->where('status', LeadStatus::CONVERTING)->count(),
+            LeadStatus::CONVERTED->value => Lead::query()->ownedBy($user)->whereNull('crm_customer_id')->where('status', LeadStatus::CONVERTED)->count(),
+            LeadStatus::DROPPED->value => Lead::query()->ownedBy($user)->whereNull('crm_customer_id')->where('status', LeadStatus::DROPPED)->count(),
         ];
 
         $status = LeadStatus::tryFrom($this->stage);
@@ -143,6 +252,7 @@ class LeadsPage extends Component
             ->with(['metBy', 'leadSource'])
             ->withCount('visits')
             ->when($status !== null, fn ($q) => $q->where('status', $status))
+            ->whereNull('crm_customer_id')
             ->when($this->search !== '', function ($q) {
                 $term = '%'.$this->search.'%';
                 $q->where(fn ($inner) => $inner
@@ -155,8 +265,13 @@ class LeadsPage extends Component
             ->orderBy('created_at', $this->sortDirection === 'asc' ? 'asc' : 'desc')
             ->paginate($this->perPage);
 
+        $detail = $this->detailId
+            ? Lead::ownedBy($user)->with(['metBy', 'leadSource', 'visits.by'])->withCount('visits')->find($this->detailId)
+            : null;
+
         return view('livewire.crm.leads-page', [
             'leads' => $leads,
+            'detail' => $detail,
             'counts' => $counts,
             'sources' => LeadSource::query()->active()->get(),
             'stages' => [

@@ -49,6 +49,12 @@
                 } elseif (str_contains($response, 'NEW_CUSTOMER REJECTED')) {
                     $returnBadge = 'Rejected';
                 }
+                $samplePending = ($visit->lead_id && ! empty($pendingSampleKeys['lead'][(int) $visit->lead_id]))
+                    || ($visit->customer_id && ! empty($pendingSampleKeys['customer'][(int) $visit->customer_id]));
+                $sampleGiven = ! $samplePending && (
+                    ($visit->lead_id && ! empty($givenSampleKeys['lead'][(int) $visit->lead_id]))
+                    || ($visit->customer_id && ! empty($givenSampleKeys['customer'][(int) $visit->customer_id]))
+                );
                 $continueUrl = null;
                 if ($fuType === \App\Enums\FollowUpType::ONBOARDING && $visit->lead_id) {
                     $continueUrl = route('portal.onboarding', $visit->lead_id);
@@ -64,7 +70,14 @@
                     @if ($returnBadge)
                         <span class="fu-return {{ $returnBadge === 'Rejected' ? 'is-rejected' : 'is-sent-back' }}">{{ $returnBadge }}</span>
                     @endif
-                    <span class="fu-status fu-status--{{ $statusClass }}">{{ $status }}</span>
+                    <span class="portal-fu-pills">
+                        @if ($samplePending)
+                            <span class="fu-status fu-status--sample">Sample pending</span>
+                        @elseif ($sampleGiven)
+                            <span class="fu-status fu-status--given">Sample given</span>
+                        @endif
+                        <span class="fu-status fu-status--{{ $statusClass }}">{{ $status }}</span>
+                    </span>
                 </div>
                 <div class="portal-fu-company">{{ $subject }}</div>
                 @if ($city)

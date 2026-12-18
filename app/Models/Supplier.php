@@ -29,4 +29,9 @@ class Supplier extends BusinessModel
     {
         return $this->hasMany(Grn::class);
     }
+
+    public function payments()
+    {
+        return $this->hasMany(SupplierPayment::class);
+    }
 }

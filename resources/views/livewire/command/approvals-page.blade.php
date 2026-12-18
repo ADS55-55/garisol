@@ -53,6 +53,7 @@
                     @php
                         $payload = $item->payload ?? [];
                         $summary = $payload['name']
+                            ?? $payload['sample_no']
                             ?? $payload['customer_name']
                             ?? $payload['reason']
                             ?? ($item->entity ? class_basename($item->entity_type).' #'.$item->entity_id : '—');
@@ -141,6 +142,10 @@
                         <div class="pl-code">{{ $payload['name'] ?? 'New customer' }}</div>
                         <p class="gr-quiet">{{ $payload['city'] ?? '' }} · {{ $payload['contact_name'] ?? '' }} · {{ $payload['phone'] ?? '' }}</p>
                         <p class="gr-quiet">GST {{ $payload['gstin'] ?: 'not on file' }} · Limit {{ format_inr($payload['credit_limit'] ?? 0) }} · {{ $payload['credit_period_days'] ?? 0 }} days</p>
+                    @elseif ($review->type === \App\Enums\ApprovalType::SAMPLE_ISSUE)
+                        <div class="pl-code">{{ $payload['sample_no'] ?? 'Sample' }} · {{ $payload['customer_name'] ?? '' }}</div>
+                        <p class="gr-quiet">{{ $payload['item_code'] ?? '' }} {{ $payload['product_name'] ?? '' }} · {{ $payload['qty'] ?? '' }} {{ $payload['unit'] ?? '' }} · {{ format_inr($payload['cost'] ?? 0) }}</p>
+                        <p class="gr-quiet">{{ ($payload['party_type'] ?? '') === 'lead' ? 'New lead' : 'Existing customer' }} · Batch {{ $payload['batch_no'] ?? '—' }}</p>
                     @else
                         <p class="gr-quiet">{{ $review->context_snapshot['risk_summary'] ?? 'Open the full request to see every field.' }}</p>
                     @endif

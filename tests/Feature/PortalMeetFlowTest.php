@@ -41,6 +41,7 @@ class PortalMeetFlowTest extends TestCase
         Livewire::actingAs($user)
             ->test(PortalMeetVisitPage::class, ['lead' => $lead])
             ->assertSee('Step 2 of 3')
+            ->assertSee('Give sample')
             ->set('customer_response', 'Ready to open an account')
             ->call('selectOutcome', VisitOutcome::INTERESTED->value)
             ->call('save')
@@ -53,5 +54,37 @@ class PortalMeetFlowTest extends TestCase
             ->assertSet('portalMode', true)
             ->assertSet('form.name', 'Flow Check Mills')
             ->assertSee('Step 3 of 3');
+    }
+
+    public function test_return_visit_shows_that_a_sample_was_already_given(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $user = User::where('email', 'agent@garrisol.in')->firstOrFail();
+        $lead = Lead::withoutEvents(fn () => Lead::create([
+            'company_name' => 'Return Visit Mills',
+            'contact_name' => 'Kumar',
+            'phone' => '9000000199',
+            'city' => 'Tiruppur',
+            'met_by_id' => $user->id,
+            'status' => \App\Enums\LeadStatus::OPEN,
+            'sample_given_at' => now()->subDays(4),
+        ]));
+
+        Visit::withoutEvents(fn () => Visit::create([
+            'by_id' => $user->id,
+            'lead_id' => $lead->id,
+            'visit_type' => \App\Enums\VisitType::NEW,
+            'visit_date' => now()->subDays(4),
+            'customer_response' => 'Took a sample last time.',
+            'outcome' => VisitOutcome::NEGOTIATING,
+        ]));
+
+        Livewire::actingAs($user)
+            ->test(PortalMeetVisitPage::class, ['lead' => $lead])
+            ->assertSee('Sample already given')
+            ->assertSee('another meeting')
+            ->assertSee('Return visit')
+            ->assertDontSee('First prospect');
     }
 }

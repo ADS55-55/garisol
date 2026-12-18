@@ -23,6 +23,15 @@ class LedgerPage extends Component
     #[Url]
     public ?int $customer = null;
 
+    #[Url]
+    public string $search = '';
+
+    #[Url]
+    public string $sort = 'owed';
+
+    #[Url]
+    public string $only = 'all';
+
     public string $preset = 'month';
 
     public string $from = '';
@@ -107,10 +116,40 @@ class LedgerPage extends Component
 
     public function render(ReceivablesService $receivables)
     {
-        return view('livewire.accounts.ledger-page', array_merge(
-            $this->statementData($receivables),
-            ['customers' => Customer::query()->orderBy('name')->limit(300)->get(['id', 'name', 'customer_code'])],
-        ))->layoutData(['workspace' => $this->workspace, 'title' => 'Customer Ledger']);
+        $rows = $receivables->customerBalances();
+        $owing = $rows->filter(fn (array $row) => $row['balance'] > 0.009);
+        $summary = [
+            'owed' => round((float) $owing->sum('balance'), 2),
+            'owing_count' => $owing->count(),
+            'settled' => $rows->filter(fn (array $row) => abs($row['balance']) <= 0.009 && ($row['debit'] > 0 || $row['credit'] > 0))->count(),
+            'highest' => $owing->sortByDesc('balance')->first(),
+        ];
+
+        $list = $rows;
+        if ($this->search !== '') {
+            $term = mb_strtolower($this->search);
+            $list = $list->filter(fn (array $row) => str_contains(mb_strtolower($row['name'].' '.$row['code'].' '.$row['city']), $term));
+        }
+        if ($this->only === 'owing') {
+            $list = $list->filter(fn (array $row) => $row['balance'] > 0.009);
+        } elseif ($this->only === 'settled') {
+            $list = $list->filter(fn (array $row) => abs($row['balance']) <= 0.009);
+        }
+        $list = match ($this->sort) {
+            'debit' => $list->sortByDesc('debit'),
+            'name' => $list->sortBy('name'),
+            default => $list->sortByDesc('balance'),
+        };
+
+        $statement = $this->statementData($receivables);
+        $account = $statement['customer'];
+        unset($statement['customer']);
+
+        return view('livewire.accounts.ledger-page', array_merge($statement, [
+            'account' => $account,
+            'summary' => $summary,
+            'rows' => $list->values(),
+        ]))->layoutData(['workspace' => $this->workspace, 'title' => 'Customer ledger']);
     }
 
     /**

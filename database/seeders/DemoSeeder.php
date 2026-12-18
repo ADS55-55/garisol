@@ -494,10 +494,11 @@ class DemoSeeder extends Seeder
                     'lines' => [[
                         'product_id' => $product->id,
                         'qty' => 10,
-                        'rate' => round(max(0.01, (float) $product->floor_price - 1), 2),
+                        'rate' => round((float) $product->standard_price + 1, 2),
                     ]],
                 ], $owner);
-                $orders->push($order);
+                $order->update(['status' => SalesOrderStatus::PENDING_APPROVAL]);
+                $orders->push($order->fresh());
 
                 continue;
             }

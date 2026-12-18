@@ -1,27 +1,4 @@
 <section class="gr-content leads-page">
-    <div class="leads-head">
-        <h1 class="gr-heading" style="margin:0">Leads</h1>
-        <div class="leads-head-actions">
-            <div class="leads-sort-toggle" role="group" aria-label="Sort by date">
-                <button
-                    type="button"
-                    class="leads-sort-btn {{ $isLatest ? 'is-active' : '' }}"
-                    wire:click="sortLatest"
-                >Latest</button>
-                <button
-                    type="button"
-                    class="leads-sort-btn {{ ! $isLatest ? 'is-active' : '' }}"
-                    wire:click="sortOldest"
-                >Oldest</button>
-            </div>
-            @can('create', App\Models\Lead::class)
-                <button type="button" class="gr-btn primary" wire:click="openCreate">
-                    <i data-lucide="plus"></i> New lead
-                </button>
-            @endcan
-        </div>
-    </div>
-
     @if ($flash)
         <div class="gr-flash">{{ $flash }}</div>
     @endif
@@ -38,11 +15,11 @@
                     default => 'all',
                 };
                 $icon = match ($stageOption['key']) {
-                    'OPEN' => 'circle-dot',
-                    'CONVERTING' => 'loader-2',
-                    'CONVERTED' => 'badge-check',
-                    'DROPPED' => 'x-circle',
-                    default => 'layers',
+                    'OPEN' => 'user-plus',
+                    'CONVERTING' => 'arrow-left-right',
+                    'CONVERTED' => 'user-check',
+                    'DROPPED' => 'user-minus',
+                    default => 'layout-grid',
                 };
                 $stageUrl = $stageOption['key'] === 'all'
                     ? route('crm.leads')
@@ -89,6 +66,17 @@
                 wire:model.live.debounce.300ms="search"
             >
         </div>
+        <div class="leads-head-actions">
+            <div class="leads-sort-toggle" role="group" aria-label="Sort by date">
+                <button type="button" class="leads-sort-btn {{ $isLatest ? 'is-active' : '' }}" wire:click="sortLatest">Latest</button>
+                <button type="button" class="leads-sort-btn {{ ! $isLatest ? 'is-active' : '' }}" wire:click="sortOldest">Oldest</button>
+            </div>
+            @can('create', App\Models\Lead::class)
+                <button type="button" class="gr-btn primary" wire:click="openCreate">
+                    <i data-lucide="plus"></i> New lead
+                </button>
+            @endcan
+        </div>
     </div>
 
     <div class="gr-table-wrap leads-table-wrap">
@@ -99,11 +87,10 @@
                     <th>Contact</th>
                     <th>City</th>
                     <th>Source</th>
-                    <th>Interest</th>
                     <th>Met by</th>
                     <th>Visits</th>
                     <th>Stage</th>
-                    <th>Created</th>
+                    <th></th>
                 </tr>
             </thead>
             <tbody>
@@ -122,20 +109,6 @@
                         <td>
                             @if ($lead->leadSource?->name || $lead->source)
                                 <span class="leads-source">{{ $lead->leadSource?->name ?? $lead->source }}</span>
-                            @else
-                                <span class="leads-muted">—</span>
-                            @endif
-                        </td>
-                        <td>
-                            @if ($lead->products_discussed)
-                                <div class="leads-interest">
-                                    @foreach (array_slice($lead->products_discussed, 0, 2) as $product)
-                                        <span class="gr-tag">{{ $product }}</span>
-                                    @endforeach
-                                    @if (count($lead->products_discussed) > 2)
-                                        <span class="leads-muted">+{{ count($lead->products_discussed) - 2 }}</span>
-                                    @endif
-                                </div>
                             @else
                                 <span class="leads-muted">—</span>
                             @endif
@@ -161,13 +134,22 @@
                             @endphp
                             <span class="leads-stage-pill {{ $stageClass }}">{{ $lead->status->value }}</span>
                         </td>
-                        <td class="leads-muted" style="white-space:nowrap">
-                            {{ $lead->created_at?->timezone('Asia/Kolkata')->format('d M Y') }}
+                        <td>
+                            <div class="cust-actions">
+                                <button type="button" class="gr-btn sm" wire:click="openDetail({{ $lead->id }})">Details</button>
+                                @if ($lead->crm_customer_id)
+                                    <a class="gr-btn sm" href="{{ route('crm.customers.show', $lead->crm_customer_id) }}">CRM customer</a>
+                                @elseif ($lead->status === \App\Enums\LeadStatus::OPEN)
+                                    @can('create', App\Models\Customer::class)
+                                        <a class="gr-btn primary sm" href="{{ route('crm.onboarding', $lead) }}">Convert</a>
+                                    @endcan
+                                @endif
+                            </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="9">
+                        <td colspan="8">
                             <div class="leads-empty">
                                 <div class="gr-kpi-label">No leads here</div>
                                 <p class="gr-muted" style="margin:6px 0 0;font-size:13px">
@@ -189,10 +171,31 @@
         <div class="gr-modal-backdrop" wire:click.self="$set('showModal', false)">
             <div class="gr-modal">
                 <div class="gr-modal-head">
-                    <strong>New lead</strong>
+                    <strong>{{ $modalStep === 'visit' ? 'Save the visit' : 'New lead' }}</strong>
                     <button type="button" class="gr-icon-btn" wire:click="$set('showModal', false)"><i data-lucide="x"></i></button>
                 </div>
                 <div class="gr-modal-body" style="display:grid;gap:12px">
+                    @if ($modalStep === 'visit')
+                        <p class="gr-quiet" style="margin:0">Interested puts them on CRM customers. Anything else keeps them as a lead.</p>
+                        <div>
+                            <label class="gr-label">What they said</label>
+                            <textarea class="gr-input" wire:model="visitResponse" rows="3" style="height:auto;padding:10px 12px"></textarea>
+                            @error('visitResponse')<div class="gr-error">{{ $message }}</div>@enderror
+                        </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+                            @foreach (['INTERESTED' => 'Interested', 'NEGOTIATING' => 'Negotiating', 'NOT_INTERESTED' => 'Not interested'] as $value => $label)
+                                <button type="button" class="gr-btn {{ $visitOutcome === $value ? 'primary' : '' }}" wire:click="$set('visitOutcome', '{{ $value }}')" @disabled($giveSample)>{{ $label }}</button>
+                            @endforeach
+                        </div>
+                        @error('visitOutcome')<div class="gr-error">{{ $message }}</div>@enderror
+                        <label class="gr-row">
+                            <input type="checkbox" class="gr-check" wire:model.live="giveSample">
+                            Give sample
+                        </label>
+                        @if ($giveSample)
+                            <p class="gr-quiet" style="margin:0">Outcome is set to Negotiating. After you save, pick material and quantity from inventory. The sample is marked as given only after approval and issue.</p>
+                        @endif
+                    @else
                     <div>
                         <label class="gr-label">Company</label>
                         <input class="gr-input" wire:model="form.company_name">
@@ -231,10 +234,85 @@
                         <label class="gr-label">What they might buy</label>
                         <textarea class="gr-input" wire:model="productsText" placeholder="One per line or comma-separated" style="height:auto;padding:10px 12px;resize:vertical" rows="2"></textarea>
                     </div>
+                    @endif
                 </div>
                 <div class="gr-modal-foot">
                     <button type="button" class="gr-btn" wire:click="$set('showModal', false)">Cancel</button>
-                    <button type="button" class="gr-btn primary" wire:click="save">Create lead</button>
+                    <button type="button" class="gr-btn primary" wire:click="save">{{ $modalStep === 'visit' ? 'Save visit' : 'Continue' }}</button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($showDetail && $detail)
+        <div class="gr-modal-backdrop" wire:click.self="closeDetail">
+            <div class="gr-modal" style="max-width:640px">
+                <div class="gr-modal-head">
+                    <strong>{{ $detail->company_name }}</strong>
+                    <button type="button" class="gr-icon-btn" wire:click="closeDetail"><i data-lucide="x"></i></button>
+                </div>
+                <div class="gr-modal-body" style="display:grid;gap:14px">
+                    @if ($detail->hasReceivedSample())
+                        <div class="gr-flash" style="margin:0">
+                            Sample already given{{ $detail->sample_given_at ? ' on '.$detail->sample_given_at->timezone('Asia/Kolkata')->format('d M Y') : '' }}. They've already received it — this is a return meeting, not a first sample drop.
+                        </div>
+                    @endif
+                    <div class="c360-chip-row">
+                        <div class="c360-chip"><span>Contact</span><strong>{{ $detail->contact_name }}{{ $detail->phone ? ' · '.$detail->phone : '' }}</strong></div>
+                        <div class="c360-chip"><span>City</span><strong>{{ $detail->city ?: '—' }}</strong></div>
+                        <div class="c360-chip"><span>Source</span><strong>{{ $detail->leadSource?->name ?? ($detail->source ?: '—') }}</strong></div>
+                        <div class="c360-chip"><span>Met by</span><strong>{{ $detail->metBy?->name ?? '—' }}</strong></div>
+                        <div class="c360-chip"><span>Visits</span><strong>{{ $detail->visits_count }}</strong></div>
+                        <div class="c360-chip"><span>Stage</span><strong>{{ $detail->status?->value }}</strong></div>
+                        @if ($detail->sample_given_at)
+                            <div class="c360-chip"><span>Sample</span><strong>Sample has been given</strong></div>
+                        @endif
+                        <div class="c360-chip"><span>Created</span><strong>{{ $detail->created_at?->timezone('Asia/Kolkata')->format('d M Y') }}</strong></div>
+                    </div>
+                    <div>
+                        <div class="gr-kpi-label">Interest</div>
+                        <div style="margin-top:8px">
+                            @forelse ($detail->products_discussed ?? [] as $product)
+                                <span class="gr-tag">{{ $product }}</span>
+                            @empty
+                                <span class="gr-quiet">Nothing noted yet.</span>
+                            @endforelse
+                        </div>
+                    </div>
+                    @if ($detail->visits->isNotEmpty())
+                        <div>
+                            <div class="gr-kpi-label">Visit history</div>
+                            <div class="gr-table-wrap" style="margin-top:8px">
+                                <table class="gr-table">
+                                    <thead>
+                                        <tr>
+                                            <th>When</th>
+                                            <th>By</th>
+                                            <th>Outcome</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach ($detail->visits->sortByDesc('id') as $visit)
+                                            <tr>
+                                                <td>{{ $visit->visit_date?->timezone('Asia/Kolkata')->format('d M Y') }}</td>
+                                                <td>{{ $visit->by?->name ?? '—' }}</td>
+                                                <td>{{ $visit->outcome?->value ?? '—' }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    @endif
+                </div>
+                <div class="gr-modal-foot">
+                    <button type="button" class="gr-btn" wire:click="closeDetail">Close</button>
+                    <button type="button" class="gr-btn" onclick="Livewire.dispatch('open-give-sample', { leadId: {{ $detail->id }} })">Give sample</button>
+                    @if ($detail->status === \App\Enums\LeadStatus::OPEN)
+                        @can('create', App\Models\Customer::class)
+                            <a class="gr-btn primary" href="{{ route('crm.onboarding', $detail) }}">Convert</a>
+                        @endcan
+                    @endif
                 </div>
             </div>
         </div>

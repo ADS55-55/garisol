@@ -18,6 +18,7 @@ use App\Services\ApprovalResolvers\NewCustomerResolver;
 use App\Services\ApprovalResolvers\NullApprovalResolver;
 use App\Services\ApprovalResolvers\OrderApprovalResolver;
 use App\Services\ApprovalResolvers\SpecialRateResolver;
+use App\Services\ApprovalResolvers\SampleIssueResolver;
 use App\Services\ApprovalResolvers\StockAdjustmentResolver;
 use App\Services\ApprovalResolvers\StockWriteoffResolver;
 use Illuminate\Database\Eloquent\Model;
@@ -194,6 +195,7 @@ class ApprovalService
             ApprovalType::CREDIT_PERIOD => app(CreditPeriodResolver::class),
             ApprovalType::STOCK_WRITEOFF => app(StockWriteoffResolver::class),
             ApprovalType::STOCK_ADJUSTMENT => app(StockAdjustmentResolver::class),
+            ApprovalType::SAMPLE_ISSUE => app(SampleIssueResolver::class),
             ApprovalType::PRICE_VARIANCE, ApprovalType::CREDIT_BREACH => app(OrderApprovalResolver::class),
             ApprovalType::CREDIT_NOTE, ApprovalType::DEBIT_NOTE => app(CreditDebitNoteResolver::class),
             ApprovalType::LEAVE => app(LeaveResolver::class),

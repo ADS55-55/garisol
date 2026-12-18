@@ -92,7 +92,9 @@ class OutwardPage extends Component
                 'salesperson_name' => auth()->user()->name,
                 'qty' => $validated['qty'],
                 'unit' => $batch->product?->unit?->code ?? 'kg',
-                'status' => 'received',
+                'status' => 'issued',
+                'sample_given' => true,
+                'sample_given_at' => now(),
                 'version_label' => 'V1',
                 'created_by' => auth()->id(),
             ]);

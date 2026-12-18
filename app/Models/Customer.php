@@ -19,6 +19,7 @@ class Customer extends BusinessModel implements HasMedia
             'status' => CustomerStatus::class,
             'credit_limit' => 'decimal:2',
             'approved_at' => 'datetime',
+            'in_main_book' => 'boolean',
             'grade_locked' => 'boolean',
             'grade_set_at' => 'datetime',
             'buyer_login_enabled' => 'boolean',
@@ -35,6 +36,25 @@ class Customer extends BusinessModel implements HasMedia
     public function hasBuyerLogin(): bool
     {
         return (bool) $this->buyer_login_enabled;
+    }
+
+    public function canPlaceOrder(): bool
+    {
+        if ($this->in_main_book) {
+            return true;
+        }
+
+        $this->loadMissing('paymentTerm');
+
+        return (float) ($this->paymentTerm?->advance_pct ?? 0) >= 100;
+    }
+
+    public function scopeOrderable($query)
+    {
+        return $query->where(function ($inner) {
+            $inner->where('in_main_book', true)
+                ->orWhereHas('paymentTerm', fn ($term) => $term->where('advance_pct', '>=', 100));
+        });
     }
 
     public function registerMediaCollections(): void

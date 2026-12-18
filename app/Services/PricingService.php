@@ -26,7 +26,7 @@ class PricingService
     {
         $on = Carbon::parse($date ?? now())->toDateString();
         $standard = (float) $product->standard_price;
-        $floor = (float) $product->floor_price;
+        $floor = $standard > 0 ? $standard : (float) $product->floor_price;
         $mode = $customer->price_mode ?: 'master';
 
         $special = null;
@@ -124,7 +124,7 @@ class PricingService
             $before,
             ['standard_price' => $standard, 'floor_price' => $nextFloor],
             $by->id,
-            module: 'CRM',
+            module: 'Control',
             entityLabel: $product->item_code ?: $product->name,
         );
     }

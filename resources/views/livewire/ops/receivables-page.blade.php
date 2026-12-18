@@ -1,119 +1,141 @@
-<section class="gr-content">
-    <div class="inv-head">
-        <div>
-            <h1 class="gr-heading">Receivables</h1>
-            <p class="gr-subheading">What customers owe, how old it is, and who needs chasing.</p>
+<section class="gr-content cust-page">
+    @if (session('flash'))
+        <div class="gr-flash">{{ session('flash') }}</div>
+    @endif
+
+    <div class="leads-kpi-grid">
+        <div class="leads-kpi tone-open" style="cursor:default">
+            <div class="leads-kpi-top">
+                <span class="leads-kpi-label">Outstanding</span>
+                <span class="leads-kpi-icon"><i data-lucide="wallet"></i></span>
+            </div>
+            <div class="leads-kpi-value acct-kpi-money">{{ format_inr_short($summary['outstanding']) }}</div>
+            <div class="leads-kpi-foot">{{ $openCount }} {{ $openCount === 1 ? 'customer' : 'customers' }} still open</div>
         </div>
-        <div class="inv-actions">
-            <button type="button" class="gr-btn" wire:click="export"><i data-lucide="file-output"></i> Export</button>
-            <a class="gr-btn primary" href="{{ route('accounts.receipts') }}"><i data-lucide="plus"></i> Record receipt</a>
+        <div class="leads-kpi tone-converted" style="cursor:default">
+            <div class="leads-kpi-top">
+                <span class="leads-kpi-label">Collected</span>
+                <span class="leads-kpi-icon"><i data-lucide="banknote"></i></span>
+            </div>
+            <div class="leads-kpi-value acct-kpi-money">{{ format_inr_short($summary['collected']) }}</div>
+            <div class="leads-kpi-foot">Cleared receipts</div>
+        </div>
+        <div class="leads-kpi tone-all" style="cursor:default">
+            <div class="leads-kpi-top">
+                <span class="leads-kpi-label">Billed</span>
+                <span class="leads-kpi-icon"><i data-lucide="file-text"></i></span>
+            </div>
+            <div class="leads-kpi-value acct-kpi-money">{{ format_inr_short($summary['billed']) }}</div>
+            <div class="leads-kpi-foot">Invoices, net of notes</div>
+        </div>
+        <div class="leads-kpi tone-hold" style="cursor:default">
+            <div class="leads-kpi-top">
+                <span class="leads-kpi-label">Collection</span>
+                <span class="leads-kpi-icon"><i data-lucide="trending-up"></i></span>
+            </div>
+            <div class="leads-kpi-value">{{ $summary['collection_rate'] }}%</div>
+            <div class="leads-kpi-foot">Collected against billed</div>
+        </div>
+        <div class="leads-kpi tone-dropped" style="cursor:default">
+            <div class="leads-kpi-top">
+                <span class="leads-kpi-label">Overdue 60+</span>
+                <span class="leads-kpi-icon"><i data-lucide="triangle-alert"></i></span>
+            </div>
+            <div class="leads-kpi-value acct-kpi-money">{{ format_inr_short($overdue60) }}</div>
+            <div class="leads-kpi-foot">{{ $chaseCount }} to chase</div>
         </div>
     </div>
-    <x-inv-links
-        :uses="['OPS Invoices', 'Receipts & PDC', 'Credit / debit notes', 'CTRL Ageing buckets']"
-        :feeds="['CMD Collections view', 'CRM Credit check', 'CTRL Customer grading', 'RPT Collections']"
-    />
 
-    <div class="inv-kpis" style="grid-template-columns:repeat(5,minmax(0,1fr))">
-        <div class="gr-card inv-kpi"><div class="gr-kpi-label">Total billed</div><div class="gr-kpi-value">{{ format_inr($summary['billed']) }}</div><div class="gr-quiet">Tax and cash invoices, net of notes</div></div>
-        <div class="gr-card inv-kpi"><div class="gr-kpi-label">Collected</div><div class="gr-kpi-value">{{ format_inr($summary['collected']) }}</div><div class="gr-quiet">Cleared receipts</div></div>
-        <div class="gr-card inv-kpi"><div class="gr-kpi-label">Outstanding</div><div class="gr-kpi-value">{{ format_inr($summary['outstanding']) }}</div><div class="gr-quiet">{{ $rows->count() }} {{ $groupBy === 'salesperson' ? ($rows->count() === 1 ? 'salesperson' : 'salespeople') : ($rows->count() === 1 ? 'customer' : 'customers') }} in this view</div></div>
-        <div class="gr-card inv-kpi"><div class="gr-kpi-label">Collection efficiency</div><div class="gr-kpi-value">{{ $summary['collection_rate'] }}%</div><div class="gr-quiet">Collected ÷ billed</div></div>
-        <div class="gr-card inv-kpi"><div class="gr-kpi-label">Overdue 60+</div><div class="gr-kpi-value">{{ format_inr($buckets['b60']) }}</div><div class="gr-quiet">{{ $overdueCustomers->count() }} to escalate</div></div>
+    <div class="rcv-home-actions">
+        <a class="rcv-balances" href="{{ route('accounts.receivables.book') }}">
+            <span class="rcv-balances-icon"><i data-lucide="users"></i></span>
+            <span>Open balances</span>
+        </a>
+    </div>
+    <div class="rcv-collect-stage">
+        <div class="rcv-home-collect">
+            @can('accounts.create')
+                <a class="acct-choice is-collect" href="{{ route('accounts.receivables.collect') }}">
+                    <span class="acct-choice-glow"></span>
+                    <span class="acct-choice-icon"><i data-lucide="plus"></i></span>
+                    <span class="acct-choice-label">Record collection</span>
+                </a>
+            @endcan
+        </div>
     </div>
 
-    <div class="inv-split" style="margin-bottom:16px">
-        <div class="gr-card">
-            <div class="gr-kpi-label" style="margin-bottom:10px">Ageing · {{ format_inr($bucketOutstanding) }}</div>
-            @php $base = max(1, $bucketOutstanding); $colors = ['b0_15' => 'var(--ok)', 'b16_30' => 'var(--warning)', 'b31_60' => 'var(--info)', 'b60' => 'var(--danger)']; $labels = ['b0_15' => '0–15', 'b16_30' => '16–30', 'b31_60' => '31–60', 'b60' => '60+']; @endphp
-            <div class="ac-stack">
-                @foreach ($buckets as $key => $amount)
-                    <i style="width:{{ $amount / $base * 100 }}%;background:{{ $colors[$key] }}"></i>
-                @endforeach
-            </div>
-            <div class="ac-legend">
-                @foreach ($labels as $key => $label)
-                    <span><i style="background:{{ $colors[$key] }}"></i>{{ $label }} days</span>
-                @endforeach
-            </div>
-            <div class="inv-kpis" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-top:14px">
-                @foreach ($labels as $key => $label)
-                    <div class="gr-card inv-kpi">
-                        <div class="gr-kpi-label">{{ $label }} days</div>
-                        <div class="gr-kpi-value" style="color:{{ $colors[$key] }}">{{ format_inr($buckets[$key]) }}</div>
-                        <div class="gr-quiet">{{ $base > 0 ? round($buckets[$key] / $base * 100) : 0 }}%</div>
-                    </div>
-                @endforeach
+    <div class="rcv-log">
+        <div class="rcv-log-top">
+            <div>
+                <strong>Collections</strong>
+                <p>The last 5, newest first.</p>
             </div>
         </div>
-        <div class="gr-card">
-            <div class="gr-kpi-label" style="margin-bottom:8px">Overdue escalation</div>
-            @forelse ($overdueCustomers->take(6) as $row)
-                <div class="ac-esc">
-                    <div><b>{{ $row['label'] }}</b><div class="gr-quiet">{{ format_inr($row['b60']) }} in 60+ @if (($row['bounces'] ?? 0) > 0) · {{ $row['bounces'] }} bounces @endif</div></div>
-                    <span class="gr-pill {{ ($row['bounces'] ?? 0) > 0 ? 'danger' : 'warn' }}">{{ ($row['bounces'] ?? 0) > 0 ? 'Bounced' : '60+' }}</span>
+        @if ($viewing)
+            <div class="gr-card" style="display:grid;gap:12px;margin-bottom:12px">
+                <div class="gr-between">
+                    <strong>{{ $viewing->receipt_number }}</strong>
+                    <button type="button" class="gr-btn sm" wire:click="closeReceipt">Close</button>
                 </div>
-            @empty
-                <p class="gr-muted">Nobody is past 60 days or flagged for a bounce.</p>
-            @endforelse
-        </div>
-    </div>
-
-    <div class="inv-toolbar">
-        <div class="inv-seg">
-            <button type="button" class="{{ $groupBy === 'customer' ? 'on' : '' }}" wire:click="setGroup('customer')">By customer</button>
-            <button type="button" class="{{ $groupBy === 'salesperson' ? 'on' : '' }}" wire:click="setGroup('salesperson')">By salesperson</button>
-        </div>
-        <input class="gr-input" style="max-width:220px" placeholder="Search…" wire:model.live.debounce.300ms="search">
-        @if ($groupBy === 'customer')
-            <select class="gr-input" style="max-width:140px" wire:model.live="grade">
-                <option value="">All grades</option>
-                @foreach ($grades as $name)
-                    <option value="{{ $name }}">{{ $name }}</option>
-                @endforeach
-            </select>
+                <div class="c360-chip-row">
+                    <div class="c360-chip"><span>Date</span><strong>{{ $viewing->receipt_date?->format('d M Y') }}</strong></div>
+                    <div class="c360-chip"><span>Customer</span><strong>{{ $viewing->customer?->name ?? '—' }}</strong></div>
+                    <div class="c360-chip"><span>How</span><strong>{{ $viewing->mode?->value ?? '—' }}</strong></div>
+                    <div class="c360-chip"><span>Kind</span><strong>{{ $viewing->allocations_count > 1 ? 'Grouped' : 'Individual' }}</strong></div>
+                    <div class="c360-chip"><span>Amount</span><strong>{{ format_inr($viewing->amount) }}</strong></div>
+                    <div class="c360-chip"><span>Reference</span><strong>{{ $viewing->reference_no ?: '—' }}</strong></div>
+                </div>
+                <div class="gr-table-wrap">
+                    <table class="gr-table">
+                        <thead><tr><th>Invoice</th><th class="num">Amount</th></tr></thead>
+                        <tbody>
+                            @forelse ($viewing->allocations as $line)
+                                <tr>
+                                    <td>{{ $line->invoice?->invoice_number ?? 'On account' }}</td>
+                                    <td class="num">{{ format_inr($line->amount) }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="2" class="gr-muted">No invoices on this receipt.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         @endif
-    </div>
-
-    <div class="gr-table-wrap">
-        <table class="gr-table">
-            <thead>
-                <tr>
-                    <th>{{ $groupBy === 'customer' ? 'Customer' : 'Salesperson' }}</th>
-                    @if ($groupBy === 'customer')<th>Salesperson · grade</th>@endif
-                    <th class="num">0–15</th>
-                    <th class="num">16–30</th>
-                    <th class="num">31–60</th>
-                    <th class="num">60+</th>
-                    <th class="num">Outstanding</th>
-                    @if ($groupBy === 'customer')<th>Oldest overdue invoice</th><th class="num">Bounces</th><th></th>@endif
-                </tr>
-            </thead>
-            <tbody>
-                @forelse ($rows as $row)
-                    <tr wire:key="age-{{ $row['key'] }}">
-                        <td><b>{{ $row['label'] }}</b></td>
-                        @if ($groupBy === 'customer')
-                            <td>{{ $row['owner'] ?? '—' }} @if ($row['grade'])<span class="gr-pill">{{ $row['grade'] }}</span>@endif</td>
-                        @endif
-                        @foreach (['b0_15', 'b16_30', 'b31_60', 'b60'] as $key)
-                            <td class="num" @if ($row[$key] > 0 && in_array($key, ['b31_60', 'b60'])) style="color:{{ $colors[$key] }};font-weight:700" @endif>{{ $row[$key] > 0 ? format_inr($row[$key]) : '—' }}</td>
-                        @endforeach
-                        <td class="num"><b>{{ format_inr($row['total']) }}</b></td>
-                        @if ($groupBy === 'customer')
-                            <td class="gr-muted">{{ $row['oldest'] }}</td>
-                            <td class="num">{{ ($row['bounces'] ?? 0) > 0 ? $row['bounces'] : '0' }}</td>
-                            <td style="text-align:right">
-                                @if (! empty($row['customer_id']))
-                                    <a class="gr-btn" href="{{ route('accounts.ledger', ['customer' => $row['customer_id']]) }}">Ledger</a>
-                                @endif
-                            </td>
-                        @endif
+        <div class="gr-table-wrap">
+            <table class="gr-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Receipt</th>
+                        <th>Customer</th>
+                        <th>How</th>
+                        <th>Kind</th>
+                        <th>Against</th>
+                        <th class="num">Amount</th>
+                        <th></th>
                     </tr>
-                @empty
-                    <tr><td colspan="10" class="gr-muted">No open balances.</td></tr>
-                @endforelse
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @forelse ($log as $receipt)
+                        <tr wire:key="log-{{ $receipt->id }}">
+                            <td>{{ $receipt->receipt_date?->format('d M Y') }}</td>
+                            <td class="gr-mono">{{ $receipt->receipt_number }}</td>
+                            <td>{{ $receipt->customer?->name ?? '—' }}</td>
+                            <td>{{ $receipt->mode?->value ?? '—' }}</td>
+                            <td>{{ $receipt->allocations_count > 1 ? 'Grouped' : 'Individual' }}</td>
+                            <td class="gr-muted">{{ $receipt->allocations->map(fn ($line) => $line->invoice?->invoice_number)->filter()->join(', ') ?: '—' }}</td>
+                            <td class="num"><b>{{ format_inr($receipt->amount) }}</b></td>
+                            <td><button type="button" class="gr-btn sm" wire:click="viewReceipt({{ $receipt->id }})">View</button></td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="8" class="gr-muted">No collections recorded yet.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        <div class="rcv-log-foot">
+            <a class="gr-btn" href="{{ route('accounts.receivables.history') }}">History</a>
+        </div>
     </div>
 </section>

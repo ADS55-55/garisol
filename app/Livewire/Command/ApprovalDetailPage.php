@@ -154,7 +154,9 @@ class ApprovalDetailPage extends Component
             'grades' => CustomerGrade::query()->where('is_active', true)->orderBy('rank')->get(),
             'canGrade' => auth()->user()->can('customers.grade'),
             'decisionCopy' => $this->decisionCopy(),
+            'isSampleIssue' => $this->approval->type === ApprovalType::SAMPLE_ISSUE,
             'headline' => $payload['name']
+                ?? $payload['sample_no']
                 ?? $payload['customer_name']
                 ?? $context['customer_name']
                 ?? $payload['so_number']
@@ -177,6 +179,7 @@ class ApprovalDetailPage extends Component
             ApprovalType::DEBIT_NOTE => 'Approve the debit note, or reject / send back with a note.',
             ApprovalType::STOCK_WRITEOFF => 'Approve the stock write-off, or reject / send back with a note.',
             ApprovalType::STOCK_ADJUSTMENT => 'Approve the stock adjustment, or reject / send back with a note.',
+            ApprovalType::SAMPLE_ISSUE => 'You can change the quantity, then approve to issue stock. Reject leaves inventory untouched.',
             ApprovalType::LEAVE => 'Approve the leave, or reject / send back with a note.',
             ApprovalType::EXIT_ACK => 'Acknowledge the exit, or send it back with a note.',
             default => 'Approve, or reject / send back with a note.',
@@ -221,6 +224,26 @@ class ApprovalDetailPage extends Component
                 'label' => 'Credit period',
                 'requested' => ($payload['credit_period_days'] ?? '—').' days',
                 'standard' => 'Current period '.($context['current_credit_period_days'] ?? '—').' days',
+            ];
+        }
+
+        if ($this->approval->type === ApprovalType::SAMPLE_ISSUE) {
+            $qty = $payload['qty'] ?? 0;
+            $unit = $payload['unit'] ?? '';
+            $rows[] = [
+                'label' => 'Quantity',
+                'requested' => trim($qty.' '.$unit),
+                'standard' => 'Available '.trim(($context['qty_available'] ?? '—').' '.$unit),
+            ];
+            $rows[] = [
+                'label' => 'Cost',
+                'requested' => $money($payload['cost'] ?? 0),
+                'standard' => 'Unit '.$money($payload['unit_cost'] ?? 0),
+            ];
+            $rows[] = [
+                'label' => 'Party',
+                'requested' => ($payload['customer_name'] ?? '—').' · '.($context['party_type'] ?? ($payload['party_type'] ?? '')),
+                'standard' => trim(($payload['item_code'] ?? '').' '.($payload['product_name'] ?? '')),
             ];
         }
 

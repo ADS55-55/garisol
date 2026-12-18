@@ -9,6 +9,7 @@ use App\Models\Category;
 use App\Models\Customer;
 use App\Models\CustomerPrice;
 use App\Models\Dispatch;
+use App\Models\ExpenseHead;
 use App\Models\Invoice;
 use App\Models\Lead;
 use App\Models\LeadSource;
@@ -56,6 +57,7 @@ class AuthServiceProvider extends ServiceProvider
         Warehouse::class => MasterPolicy::class,
         StorageLocation::class => MasterPolicy::class,
         PaymentTerm::class => MasterPolicy::class,
+        ExpenseHead::class => MasterPolicy::class,
         LeadSource::class => MasterPolicy::class,
         NumberSeries::class => MasterPolicy::class,
         UnitOfMeasure::class => MasterPolicy::class,

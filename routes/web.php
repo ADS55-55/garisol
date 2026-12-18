@@ -41,6 +41,7 @@ use App\Livewire\Control\Masters\ProductHierarchyPage;
 use App\Livewire\Control\MastersHubPage;
 use App\Livewire\Control\SettingsPage;
 use App\Livewire\Control\UsersRolesPage;
+use App\Livewire\Crm\CrmCustomersPage;
 use App\Livewire\Crm\Customer360;
 use App\Livewire\Crm\CustomerBuyerLoginPage;
 use App\Livewire\Crm\CustomersIndex;
@@ -67,6 +68,7 @@ use App\Livewire\Inventory\AlertsPage;
 use App\Livewire\Inventory\BatchesPage;
 use App\Livewire\Inventory\QuarantinePage;
 use App\Livewire\Inventory\ReturnsPage;
+use App\Livewire\Inventory\SampleShow;
 use App\Livewire\Inventory\SamplesPage;
 use App\Livewire\Ops\AdjustmentsPage;
 use App\Livewire\Ops\CurrentStockPage;
@@ -159,7 +161,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     Route::prefix('crm')->name('crm.')->group(function () {
-        Route::get('/customers', CustomersIndex::class)
+        Route::get('/customers', CrmCustomersPage::class)
             ->middleware('permission:customers.view')->name('customers');
         Route::get('/customers/{customer}/buyer-login', CustomerBuyerLoginPage::class)
             ->middleware('permission:customers.view')->name('customers.buyer-login');
@@ -177,8 +179,8 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('permission:visits.view')->name('pipeline');
         Route::get('/team', SalesTeamPage::class)
             ->middleware('permission:targets.view')->name('team');
-        Route::get('/pricelists', PriceListsPage::class)
-            ->middleware('permission:customers.view')->name('pricelists');
+        Route::get('/pricelists', fn () => redirect()->route('control.pricing.buyer'))
+            ->name('pricelists');
         Route::get('/visit-reports', VisitReportsPage::class)
             ->middleware('permission:visits.view')->name('visit-reports');
     });
@@ -250,14 +252,27 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/returns', ReturnsPage::class)->name('returns');
         Route::get('/adjustments', AdjustmentsPage::class)->name('adjustments');
         Route::get('/samples', SamplesPage::class)->name('samples');
+        Route::get('/samples/issued', SamplesPage::class)->name('samples.issued');
+        Route::get('/samples/{sample}', SampleShow::class)->name('samples.show');
     });
 
     Route::prefix('accounts')->name('accounts.')->middleware('permission:accounts.view')->group(function () {
         Route::get('/receivables', ReceivablesPage::class)->name('receivables');
+        Route::get('/receivables/balances', \App\Livewire\Ops\ReceivablesBookPage::class)->name('receivables.book');
+        Route::get('/receivables/collect', \App\Livewire\Ops\RecordCollectionPage::class)->name('receivables.collect');
+        Route::get('/receivables/history', \App\Livewire\Ops\CollectionHistoryPage::class)->name('receivables.history');
+        Route::get('/payables', \App\Livewire\Accounts\PayablesPage::class)->name('payables');
+        Route::get('/payables/balances', \App\Livewire\Accounts\PayablesBookPage::class)->name('payables.book');
+        Route::get('/payables/grn', \App\Livewire\Accounts\PayGrnPage::class)->name('payables.grn');
+        Route::get('/payables/sundry', \App\Livewire\Accounts\PaySundryPage::class)->name('payables.sundry');
+        Route::get('/payables/history', \App\Livewire\Accounts\PaymentHistoryPage::class)->name('payables.history');
         Route::get('/receipts', ReceiptsPage::class)->name('receipts');
         Route::get('/cheques', ChequesPage::class)->name('cheques');
         Route::get('/notes', NotesPage::class)->name('notes');
+        Route::get('/notes/raise', \App\Livewire\Accounts\RaiseNotePage::class)->name('notes.raise');
+        Route::get('/notes/history', \App\Livewire\Accounts\NoteHistoryPage::class)->name('notes.history');
         Route::get('/ledger', LedgerPage::class)->name('ledger');
+        Route::get('/trial-balance', \App\Livewire\Accounts\TrialBalancePage::class)->name('trial-balance');
         Route::get('/tally', TallyPage::class)->name('tally');
     });
 
@@ -269,10 +284,20 @@ Route::middleware(['auth'])->group(function () {
         Route::redirect('/masters/suppliers', '/control/entities');
         Route::get('/masters/{master}', MasterDetailPage::class)
             ->middleware('permission:masters.view')
-            ->where('master', 'chemgroups|uom|warehouses|terms|grading|prices|series|leadsources|org|trials')
+            ->where('master', 'chemgroups|uom|warehouses|terms|expenses|grading|prices|series|leadsources|org|trials')
             ->name('masters.show');
+        Route::get('/pricing/buyer', PriceListsPage::class)
+            ->middleware('permission:masters.view')->name('pricing.buyer');
+        Route::get('/pricing/supplier', \App\Livewire\Control\SupplierPricingPage::class)
+            ->middleware('permission:masters.view')->name('pricing.supplier');
         Route::get('/entities', EntitiesPage::class)
             ->middleware('permission:masters.view')->name('entities');
+        Route::get('/entities/{supplier}', \App\Livewire\Control\SupplierShow::class)
+            ->middleware('permission:masters.view')->name('entities.show');
+        Route::get('/customers', CustomersIndex::class)
+            ->middleware('permission:customers.view')->name('customers');
+        Route::get('/customers/{customer}', Customer360::class)
+            ->middleware('permission:customers.view')->name('customers.show');
         Route::get('/users', UsersRolesPage::class)
             ->middleware('permission:users.view')->name('users');
         Route::get('/audit', AuditLogPage::class)

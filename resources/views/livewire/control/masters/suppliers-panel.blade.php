@@ -3,61 +3,129 @@
         <div class="gr-flash">{{ $flash }}</div>
     @endif
 
-    <div class="ent-bar">
-        <input type="search" class="gr-input" placeholder="Search vendors…" wire:model.live.debounce.300ms="search">
-        @can('create', App\Models\Supplier::class)
-            <button type="button" class="gr-btn primary" wire:click="openCreate">Add vendor</button>
-        @endcan
+    <div class="leads-kpi-grid cust-kpi-grid">
+        @foreach ($statuses as $statusOption)
+            @php
+                $active = $activeStatus === $statusOption['key'];
+                $statusUrl = $statusOption['key'] === 'active'
+                    ? route('control.entities')
+                    : route('control.entities', ['status' => $statusOption['key']]);
+            @endphp
+            <a
+                href="{{ $statusUrl }}"
+                class="leads-kpi {{ $active ? 'is-active' : '' }} tone-{{ $statusOption['tone'] }}"
+                wire:navigate
+            >
+                <div class="leads-kpi-top">
+                    <span class="leads-kpi-label">{{ $statusOption['label'] }}</span>
+                    <span class="leads-kpi-icon"><i data-lucide="{{ $statusOption['icon'] }}"></i></span>
+                </div>
+                <div class="leads-kpi-value">{{ number_format($counts[$statusOption['key']] ?? 0) }}</div>
+                <div class="leads-kpi-foot">
+                    {{ $active ? 'Showing now' : $statusOption['foot'] }}
+                </div>
+            </a>
+        @endforeach
     </div>
 
-    @if ($suppliers->isEmpty())
-        <div class="pm-empty"><b>No vendors yet.</b></div>
-    @else
-        <div class="ent-grid">
-            @foreach ($suppliers as $supplier)
-                @php
-                    $initials = collect(preg_split('/\s+/', trim($supplier->name)))->filter()->map(fn ($part) => strtoupper(substr($part, 0, 1)))->take(2)->join('');
-                @endphp
-                <article class="ent-card {{ $supplier->is_active ? '' : 'is-off' }}" wire:key="vendor-{{ $supplier->id }}">
-                    <div class="ent-card-top">
-                        <div class="ent-id">
-                            <span class="ent-ava">{{ $initials ?: 'V' }}</span>
-                            <div>
-                                <div class="ent-name">{{ $supplier->name }}</div>
-                                <div class="ent-meta">{{ $supplier->code ?: '—' }} · {{ $supplier->type?->label() ?? 'Vendor' }}</div>
-                            </div>
-                        </div>
-                        <span class="gr-pill {{ $supplier->is_active ? '' : 'danger' }}">{{ $supplier->is_active ? 'Active' : 'Inactive' }}</span>
-                    </div>
-                    <div class="ent-meta">
-                        @if ($supplier->contact_name || $supplier->phone)
-                            <div>{{ trim(($supplier->contact_name ?: '').($supplier->phone ? ' · '.$supplier->phone : '')) }}</div>
-                        @endif
-                        @if ($supplier->gstin || $supplier->pan)
-                            <div>{{ $supplier->gstin ? 'GSTIN '.$supplier->gstin : '' }}{{ $supplier->gstin && $supplier->pan ? ' · ' : '' }}{{ $supplier->pan ? 'PAN '.$supplier->pan : '' }}</div>
-                        @endif
-                        @if ($supplier->paymentTerm?->label || $supplier->payment_terms)
-                            <div>{{ $supplier->paymentTerm?->label ?: $supplier->payment_terms }}</div>
-                        @endif
-                        @if ($supplier->goods_category)
-                            <div>{{ $supplier->goods_category }}</div>
-                        @endif
-                    </div>
-                    <div class="ent-card-foot">
-                        @can('update', $supplier)
-                            <button type="button" class="gr-btn" wire:click="openEdit({{ $supplier->id }})">Edit</button>
-                        @endcan
-                        @can('delete', $supplier)
-                            @if ($supplier->is_active)
-                                <button type="button" class="gr-btn danger" wire:click="delete({{ $supplier->id }})" wire:confirm="Deactivate this vendor?">Deactivate</button>
+    <div class="iv-list-bar">
+        <div>
+            @can('create', App\Models\Supplier::class)
+                <button type="button" class="gr-btn primary sm" wire:click="openCreate">
+                    <i data-lucide="plus"></i> Add vendor
+                </button>
+            @endcan
+        </div>
+        <div></div>
+        <div class="leads-search-wrap" style="justify-self:end">
+            <i data-lucide="search"></i>
+            <input
+                type="search"
+                class="leads-search"
+                placeholder="Search code, name, GSTIN…"
+                wire:model.live.debounce.300ms="search"
+            >
+        </div>
+    </div>
+
+    <div class="gr-table-wrap cust-table-wrap">
+        <table class="gr-table cust-table">
+            <thead>
+                <tr>
+                    <th class="gr-sortable" wire:click="sortBy('code')">Code</th>
+                    <th class="gr-sortable" wire:click="sortBy('name')">Name</th>
+                    <th>Type</th>
+                    <th>Payment term</th>
+                    <th class="gr-sortable" wire:click="sortBy('gstin')">GSTIN</th>
+                    <th>Contact</th>
+                    <th class="gr-sortable" wire:click="sortBy('is_active')">Status</th>
+                    <th>Last inward</th>
+                    <th class="cust-actions-col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse ($suppliers as $supplier)
+                    <tr wire:key="vendor-{{ $supplier->id }}" class="cust-row">
+                        <td class="gr-mono"><span class="cust-code">{{ $supplier->code ?: '—' }}</span></td>
+                        <td><span class="cust-name">{{ $supplier->name }}</span></td>
+                        <td>{{ $supplier->type?->label() ?? 'Vendor' }}</td>
+                        <td>{{ $supplier->paymentTerm?->label ?: ($supplier->payment_terms ?: '—') }}</td>
+                        <td class="gr-mono">{{ $supplier->gstin ?: '—' }}</td>
+                        <td>
+                            {{ $supplier->contact_name ?: '—' }}
+                            @if ($supplier->phone)
+                                <div class="gr-quiet">{{ $supplier->phone }}</div>
                             @endif
-                        @endcan
-                    </div>
-                </article>
-            @endforeach
+                        </td>
+                        <td>
+                            <span class="cust-status tone-{{ $supplier->is_active ? 'active' : 'hold' }}">
+                                {{ $supplier->is_active ? 'Active' : 'Inactive' }}
+                            </span>
+                        </td>
+                        <td class="gr-muted">
+                            {{ $supplier->last_inward_at ? \Illuminate\Support\Carbon::parse($supplier->last_inward_at)->timezone('Asia/Kolkata')->format('d M Y') : '—' }}
+                        </td>
+                        <td class="cust-actions-col">
+                            <div class="cust-actions">
+                                @can('update', $supplier)
+                                    <a href="{{ route('control.entities.show', $supplier) }}" class="gr-btn sm" wire:navigate>Details</a>
+                                    <button type="button" class="gr-btn sm" wire:click="openEdit({{ $supplier->id }})">Edit</button>
+                                @endcan
+                                @can('delete', $supplier)
+                                    @if ($supplier->is_active)
+                                        <button type="button" class="gr-btn sm" wire:click="delete({{ $supplier->id }})" wire:confirm="Deactivate this vendor?">Deactivate</button>
+                                    @endif
+                                @endcan
+                            </div>
+                        </td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="9" class="cust-empty">
+                            No vendors
+                            @if ($activeStatus !== 'all')
+                                for {{ strtolower($statuses[array_search($activeStatus, array_column($statuses, 'key'))]['label'] ?? $activeStatus) }}
+                            @endif
+                            @if ($search !== '')
+                                matching “{{ $search }}”
+                            @endif.
+                        </td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+
+    @if ($suppliers->total() > 0)
+        <div class="gr-pagination">
+            <div>Showing {{ $suppliers->firstItem() }}–{{ $suppliers->lastItem() }} of {{ $suppliers->total() }}</div>
+            <div class="cust-pager">
+                <button type="button" class="gr-btn sm" wire:click="previousPage" @disabled($suppliers->onFirstPage())>Previous</button>
+                <span>Page {{ $suppliers->currentPage() }} of {{ $suppliers->lastPage() }}</span>
+                <button type="button" class="gr-btn sm" wire:click="nextPage" @disabled(! $suppliers->hasMorePages())>Next</button>
+            </div>
         </div>
     @endif
-    <x-data-table-pagination :paginator="$suppliers" />
 
     @if ($showModal)
         <div class="gr-modal-backdrop" wire:click.self="$set('showModal', false)">

@@ -41,40 +41,24 @@ class HardeningSuiteTest extends TestCase
         $this->assertSame(41, (int) $series->next_number);
     }
 
-    public function test_order_below_floor_requires_price_variance_approval(): void
+    public function test_order_at_or_below_base_selling_price_is_rejected(): void
     {
         $this->seedFoundation();
         $owner = $this->makeUser(UserType::IN_HOUSE_SALES, 'sales@test.in');
         $customer = $this->makeCustomer($owner, 500000);
         $product = $this->makeProduct(standard: 100, floor: 80);
 
-        $order = app(OrderService::class)->place([
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        app(OrderService::class)->place([
             'customer_id' => $customer->id,
             'order_date' => now()->toDateString(),
             'lines' => [[
                 'product_id' => $product->id,
                 'qty' => 10,
-                'rate' => 70, // below floor
+                'rate' => 100,
                 'uom' => 'KG',
             ]],
         ], $owner);
-
-        $this->assertSame(SalesOrderStatus::PENDING_APPROVAL, $order->status);
-        $this->assertTrue(
-            $order->approvalRequests()->where('type', 'PRICE_VARIANCE')->exists()
-            || $order->approvalRequests()->get()->contains(fn ($r) => $r->type->value === 'PRICE_VARIANCE')
-        );
-
-        $approval = $order->approvalRequests()->first();
-        $head = $this->makeUser(UserType::SALES_HEAD, 'head-pv@test.in');
-        $this->actingAs($head)
-            ->get(route('command.approvals.show', $approval))
-            ->assertOk()
-            ->assertSee('Price variance')
-            ->assertSee('Floor')
-            ->assertSee('Approve the price below floor')
-            ->assertSee('Overdue 0 days')
-            ->assertDontSee('create the customer');
     }
 
     public function test_order_over_credit_limit_requires_credit_breach_approval(): void
@@ -90,7 +74,7 @@ class HardeningSuiteTest extends TestCase
             'lines' => [[
                 'product_id' => $product->id,
                 'qty' => 50,
-                'rate' => 100, // 50*100*1.18 >> 1000
+                'rate' => 101, // 50*101*1.18 >> 1000
                 'uom' => 'KG',
             ]],
         ], $owner);

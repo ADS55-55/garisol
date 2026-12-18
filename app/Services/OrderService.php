@@ -12,6 +12,7 @@ use App\Models\SalesOrder;
 use App\Models\SalesOrderLine;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 class OrderService
@@ -43,7 +44,7 @@ class OrderService
                 'product_id' => $product->id,
                 'qty' => $row['qty'],
                 'uom' => $row['uom'] ?? $product->uom,
-                'rate' => $price['effective_price'],
+                'rate' => $row['rate'] ?? $price['effective_price'],
             ];
         }
 
@@ -70,6 +71,7 @@ class OrderService
             $companyState = (string) config('garrisol.company.state_code', '33');
             $fallbackIntra = $customer->state_code === $companyState;
             $taxMode = self::normalizeTaxMode($data['tax_mode'] ?? null, $fallbackIntra);
+            $intraState = $taxMode !== 'igst';
 
             $builtLines = [];
             $totalTaxable = 0.0;
@@ -87,20 +89,16 @@ class OrderService
                 $gst = $tax['gst'];
                 $gstPct = $tax['pct'];
 
-                $belowFloor = $rate < $price['floor_price'] - 0.0001;
-                $belowEffective = $rate < $price['effective_price'] - 0.0001;
-
-                if ($belowFloor || $belowEffective) {
-                    $priceViolations[] = [
-                        'product_id' => $product->id,
-                        'item_code' => $product->item_code,
-                        'rate' => $rate,
-                        'effective_price' => $price['effective_price'],
-                        'floor_price' => $price['floor_price'],
-                        'special_rate' => $price['special_rate'],
-                        'below_floor' => $belowFloor,
-                        'below_effective' => $belowEffective,
-                    ];
+                $base = max((float) $price['floor_price'], (float) $price['standard_price']);
+                if ($base <= 0) {
+                    throw ValidationException::withMessages([
+                        'lines' => $product->item_code.' has no base selling price yet. Set it in Control → Pricing → Buyer first.',
+                    ]);
+                }
+                if ($rate <= $base + 0.0001) {
+                    throw ValidationException::withMessages([
+                        'lines' => $product->item_code.' has to sell above the base price of '.format_inr($base).'. The order cannot be placed.',
+                    ]);
                 }
 
                 $builtLines[] = [
@@ -125,7 +123,14 @@ class OrderService
             $grandTotal = round($totalTaxable + $totalGst, 2);
             $credit = $this->credit->outstanding($customer);
             $projectedOutstanding = $credit['outstanding'] + $grandTotal;
-            $creditBreach = $projectedOutstanding > $credit['credit_limit'] + 0.0001;
+            $customer->loadMissing('paymentTerm');
+            $paidInFull = (float) ($customer->paymentTerm?->advance_pct ?? 0) >= 100;
+            if (! $customer->in_main_book && ! $paidInFull) {
+                throw ValidationException::withMessages([
+                    'customer_id' => 'CRM customers can only place an order on 100% advance.',
+                ]);
+            }
+            $creditBreach = ! $paidInFull && $projectedOutstanding > $credit['credit_limit'] + 0.0001;
 
             $order = SalesOrder::create([
                 'so_number' => $this->numbers->next('SO'),

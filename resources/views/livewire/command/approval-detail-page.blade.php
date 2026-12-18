@@ -65,6 +65,42 @@
 
     <div class="apd-layout {{ $canAct ? 'has-actions' : '' }}">
         <div class="apd-main">
+            @if ($isSampleIssue)
+                <section class="apd-card">
+                    <h2 class="apd-card-title">Sample request</h2>
+                    <div class="apd-grid">
+                        <div class="apd-field">
+                            <span class="apd-label">Sample</span>
+                            <span class="apd-value">{{ $display($payload['sample_no'] ?? null) }}</span>
+                        </div>
+                        <div class="apd-field">
+                            <span class="apd-label">Party</span>
+                            <span class="apd-value">{{ $display($payload['customer_name'] ?? null) }} · {{ ($payload['party_type'] ?? '') === 'lead' ? 'New lead' : 'Existing customer' }}</span>
+                        </div>
+                        <div class="apd-field">
+                            <span class="apd-label">Material</span>
+                            <span class="apd-value">{{ $display($payload['item_code'] ?? null) }} {{ $display($payload['product_name'] ?? null) }}</span>
+                        </div>
+                        <div class="apd-field">
+                            <span class="apd-label">Batch</span>
+                            <span class="apd-value">{{ $display($payload['batch_no'] ?? null) }} · {{ $display($context['warehouse'] ?? null) }} {{ $display($context['bin'] ?? null) }}</span>
+                        </div>
+                        <div class="apd-field">
+                            <span class="apd-label">Quantity</span>
+                            <span class="apd-value">{{ $display($payload['qty'] ?? null) }} {{ $display($payload['unit'] ?? null) }}</span>
+                        </div>
+                        <div class="apd-field">
+                            <span class="apd-label">Cost</span>
+                            <span class="apd-value">{{ format_inr((float) ($payload['cost'] ?? 0)) }}</span>
+                        </div>
+                        <div class="apd-field">
+                            <span class="apd-label">Feedback needed</span>
+                            <span class="apd-value">{{ $display($payload['feedback_needed'] ?? null) }}</span>
+                        </div>
+                    </div>
+                </section>
+            @endif
+
             @if ($isNewCustomer)
                 <section class="apd-card">
                     <h2 class="apd-card-title">Company &amp; KYC</h2>

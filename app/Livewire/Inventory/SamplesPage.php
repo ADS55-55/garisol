@@ -2,8 +2,10 @@
 
 namespace App\Livewire\Inventory;
 
+use App\Enums\ApprovalStatus;
+use App\Enums\ApprovalType;
 use App\Enums\StockBatchStatus;
-use App\Enums\StockMovementType;
+use App\Models\ApprovalRequest;
 use App\Models\Customer;
 use App\Models\Document;
 use App\Models\Product;
@@ -13,14 +15,15 @@ use App\Models\StockBatch;
 use App\Models\TrialParameter;
 use App\Models\User;
 use App\Notifications\InventoryNotice;
+use App\Services\ApprovalService;
 use App\Services\Settings;
-use App\Services\StockService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
-use RuntimeException;
 
 #[Layout('layouts.garrisol')]
 #[Title('Samples & Trials')]
@@ -33,6 +36,22 @@ class SamplesPage extends Component
     public string $search = '';
 
     public string $flash = '';
+
+    public string $board = 'requests';
+
+    #[Url(as: 'status', except: '', history: true)]
+    public string $status = '';
+
+    public string $partyFilter = '';
+
+    public ?int $approveId = null;
+
+    public string $approveQty = '';
+
+    /** @var array<int|string, string> */
+    public array $approveQtys = [];
+
+    public string $approveNote = '';
 
     public bool $showReceive = false;
 
@@ -92,6 +111,20 @@ class SamplesPage extends Component
     public function mount(): void
     {
         abort_unless(auth()->user()->can('inventory.view'), 403);
+        $this->board = request()->routeIs('inv.samples.issued') ? 'issued' : 'requests';
+        if (session()->has('sample_flash')) {
+            $this->flash = (string) session('sample_flash');
+        }
+        if ($this->status === '') {
+            $this->status = $this->board === 'issued' ? 'sampling' : 'pending';
+        }
+    }
+
+    #[On('sample-requested')]
+    public function onSampleRequested(int $sampleId = 0, string $sampleNo = ''): void
+    {
+        $this->flash = ($sampleNo !== '' ? $sampleNo.' is waiting for approval.' : 'Sample request sent.')
+            .' Stock is not issued yet.';
     }
 
     public function updatedIssueProductId(): void
@@ -99,82 +132,110 @@ class SamplesPage extends Component
         $this->issueBatchId = null;
     }
 
-    public function openIssue(): void
+    public function setStatus(string $status): void
     {
-        abort_unless(auth()->user()->can('inventory.create'), 403);
-        $this->showIssue = true;
-        $this->closeId = null;
-        $this->reset(['issueCustomerId', 'issueProductId', 'issueBatchId', 'issueQty', 'issueNote']);
+        $allowed = $this->board === 'issued'
+            ? ['sampling', 'given', 'closed']
+            : ['pending', 'approved', 'rejected'];
+        $this->status = in_array($status, $allowed, true) ? $status : $allowed[0];
     }
 
-    public function issueSample(StockService $stock): void
+    public function openApprove(int $id): void
     {
-        abort_unless(auth()->user()->can('inventory.create'), 403);
+        $sample = Sample::findOrFail($id);
+        abort_unless($sample->status === 'pending_approval', 422);
+        $this->authorizeApprove($this->approvalFor($sample));
+        $this->approveId = $sample->id;
+        $this->approveQtys = $sample->groupLines()
+            ->where('status', 'pending_approval')
+            ->mapWithKeys(fn (Sample $line) => [
+                $line->id => rtrim(rtrim(number_format((float) $line->qty, 3, '.', ''), '0'), '.'),
+            ])
+            ->all();
+        $this->approveQty = (string) ($this->approveQtys[$sample->id] ?? '');
+        $this->approveNote = '';
+        $this->closeId = null;
+    }
+
+    public function confirmApprove(ApprovalService $approvals): void
+    {
+        $sample = Sample::findOrFail($this->approveId);
+        $lines = $sample->groupLines()->where('status', 'pending_approval');
+        abort_unless($lines->isNotEmpty(), 422, 'Nothing left to approve.');
+
         $this->validate([
-            'issueCustomerId' => ['required', 'exists:customers,id'],
-            'issueProductId' => ['required', 'exists:products,id'],
-            'issueBatchId' => ['required', 'exists:stock_batches,id'],
-            'issueQty' => ['required', 'numeric', 'gt:0'],
+            'approveQtys' => ['required', 'array'],
+            'approveQtys.*' => ['required', 'numeric', 'gt:0'],
         ], [
-            'issueCustomerId.required' => 'Choose the buyer.',
-            'issueProductId.required' => 'Choose the material.',
-            'issueBatchId.required' => 'Choose the batch.',
-            'issueQty.required' => 'Enter the quantity.',
+            'approveQtys.*.required' => 'Enter the quantity to issue.',
+            'approveQtys.*.gt' => 'Enter the quantity to issue.',
         ]);
 
-        $batch = StockBatch::with(['product.unit', 'location.warehouse'])->findOrFail($this->issueBatchId);
-        abort_unless((int) $batch->product_id === (int) $this->issueProductId, 422);
-        abort_unless($batch->status === StockBatchStatus::AVAILABLE, 422);
-        $qty = (float) $this->issueQty;
-        if ($qty - (float) $batch->qty_available > 0.0001) {
-            $this->addError('issueQty', 'Only '.rtrim(rtrim(number_format((float) $batch->qty_available, 3, '.', ''), '0'), '.').' is available on this batch.');
+        $actor = auth()->user();
+        $note = $this->approveNote !== '' ? $this->approveNote : null;
+        $issued = 0;
+        $waiting = 0;
 
-            return;
+        foreach ($lines as $line) {
+            $request = $this->approvalFor($line);
+            abort_unless($request, 422, 'No approval request for this sample.');
+            $this->authorizeApprove($request);
+            $qty = (float) ($this->approveQtys[$line->id] ?? $line->qty);
+            $mods = ['qty' => $qty];
+
+            if ($request->status === ApprovalStatus::PENDING_L1) {
+                $request = $approvals->approveL1($request, $actor, $note, $mods);
+                $request = $request->fresh();
+                if ($request->status === ApprovalStatus::PENDING_L2 && $actor->can('approveL2', $request)) {
+                    $approvals->approveL2($request, $actor, $note, $mods);
+                }
+            } elseif ($request->status === ApprovalStatus::PENDING_L2) {
+                $approvals->approveL2($request, $actor, $note, $mods);
+            }
+
+            $fresh = $request->fresh();
+            if ($fresh?->status === ApprovalStatus::APPROVED) {
+                $issued++;
+            } else {
+                $waiting++;
+            }
         }
 
-        $customer = Customer::findOrFail($this->issueCustomerId);
-        $year = now()->format('y');
-        $seq = Sample::query()->where('sample_no', 'like', 'SMP-'.$year.'-%')->count() + 1;
+        $this->flash = $issued
+            ? ($issued === 1 ? $sample->sample_no.' approved and issued.' : $issued.' chemicals approved and issued.')
+            : ($waiting ? 'Approved. Waiting on the next level.' : 'Nothing issued.');
+        $this->approveId = null;
+        $this->approveQty = '';
+        $this->approveQtys = [];
+        $this->approveNote = '';
+    }
 
-        try {
-            $sample = DB::transaction(function () use ($stock, $batch, $customer, $qty, $year, $seq) {
-                $sample = Sample::create([
-                    'sample_no' => sprintf('SMP-%s-%04d', $year, $seq),
-                    'direction' => 'issued',
-                    'source' => 'stock_issue',
-                    'product_id' => $batch->product_id,
-                    'product_name' => $batch->product?->name ?? 'Sample',
-                    'batch_id' => $batch->id,
-                    'customer_id' => $customer->id,
-                    'customer_name' => $customer->name,
-                    'salesperson_name' => auth()->user()->name,
-                    'qty' => $qty,
-                    'unit' => $batch->product?->unit?->code ?: 'kg',
-                    'status' => 'issued',
-                    'party' => $customer->name,
-                    'version_label' => 'V1',
-                    'created_by' => auth()->id(),
-                ]);
-                $stock->postMovement(
-                    $batch,
-                    StockMovementType::SAMPLE_ISSUE,
-                    $qty,
-                    auth()->user(),
-                    $sample,
-                    $this->issueNote !== '' ? $this->issueNote : 'Sample '.$sample->sample_no,
-                );
+    public function confirmReject(ApprovalService $approvals): void
+    {
+        $sample = Sample::findOrFail($this->approveId);
+        $lines = $sample->groupLines()->where('status', 'pending_approval');
+        abort_unless($lines->isNotEmpty(), 422, 'Nothing left to reject.');
 
-                return $sample;
-            });
-        } catch (RuntimeException $e) {
-            $this->addError('issueQty', $e->getMessage());
+        $this->validate([
+            'approveNote' => ['required', 'string', 'max:1000'],
+        ], [
+            'approveNote.required' => 'Say why you are rejecting this.',
+        ]);
 
-            return;
+        foreach ($lines as $line) {
+            $request = $this->approvalFor($line);
+            abort_unless($request, 422, 'No approval request for this sample.');
+            $this->authorizeApprove($request);
+            $approvals->reject($request, auth()->user(), $this->approveNote);
         }
 
-        $this->flash = $sample->sample_no.' issued. '.$qty.' '.$sample->unit.' left inventory.';
-        $this->showIssue = false;
-        $this->reset(['issueCustomerId', 'issueProductId', 'issueBatchId', 'issueQty', 'issueNote']);
+        $this->flash = $lines->count() === 1
+            ? $sample->sample_no.' was rejected. Stock was not issued.'
+            : $lines->count().' chemicals were rejected. Stock was not issued.';
+        $this->approveId = null;
+        $this->approveQty = '';
+        $this->approveQtys = [];
+        $this->approveNote = '';
     }
 
     public function startClose(int $id): void
@@ -411,14 +472,61 @@ class SamplesPage extends Component
     {
         $rules = app(Settings::class)->inventory();
         $term = trim($this->search);
-        $samples = Sample::query()
-            ->with(['versions.author', 'documents', 'product', 'batch.location.warehouse', 'customer'])
+        $requestStatuses = ['pending_approval', 'sent_back', 'rejected'];
+        $issuedStatuses = ['issued', 'done'];
+
+        $base = Sample::query()
+            ->with(['product', 'batch.location.warehouse', 'customer', 'lead'])
             ->when($term !== '', function ($q) use ($term) {
                 $like = '%'.$term.'%';
                 $q->where(fn ($inner) => $inner->where('sample_no', 'like', $like)
                     ->orWhere('product_name', 'like', $like)
                     ->orWhere('customer_name', 'like', $like)
                     ->orWhere('salesperson_name', 'like', $like));
+            })
+            ->when($this->partyFilter === 'customer', fn ($q) => $q->whereNotNull('customer_id'))
+            ->when($this->partyFilter === 'lead', fn ($q) => $q->whereNotNull('lead_id')->whereNull('customer_id'))
+            ->with(['product', 'batch.location.warehouse', 'customer', 'lead', 'packSize']);
+
+        $counts = [
+            'pending' => (clone $base)->where('status', 'pending_approval')->count(),
+            'rejected' => (clone $base)->where('status', 'rejected')->count(),
+            'approved' => (clone $base)->whereIn('status', $issuedStatuses)->count(),
+            'sampling' => (clone $base)->where('status', 'issued')->count(),
+            'closed' => (clone $base)->where('status', 'done')->count(),
+            'given' => (clone $base)->where('sample_given', true)->count(),
+        ];
+
+        $samples = (clone $base)
+            ->when($this->board === 'requests', function ($q) use ($requestStatuses, $issuedStatuses) {
+                if ($this->status === 'pending') {
+                    $q->whereIn('status', ['pending_approval', 'sent_back']);
+                } elseif ($this->status === 'rejected') {
+                    $q->where('status', 'rejected');
+                } elseif ($this->status === 'approved') {
+                    $q->where(function ($inner) use ($issuedStatuses) {
+                        $inner->whereIn('status', $issuedStatuses)->orWhere('sample_given', true);
+                    });
+                } else {
+                    $q->where(function ($inner) use ($requestStatuses, $issuedStatuses) {
+                        $inner->whereIn('status', $requestStatuses)
+                            ->orWhereIn('status', $issuedStatuses)
+                            ->orWhere('sample_given', true);
+                    });
+                }
+            })
+            ->when($this->board === 'issued', function ($q) use ($issuedStatuses) {
+                $q->where(function ($inner) use ($issuedStatuses) {
+                    $inner->whereIn('status', $issuedStatuses)
+                        ->orWhere('sample_given', true);
+                });
+                if ($this->status === 'sampling') {
+                    $q->where('status', 'issued');
+                } elseif ($this->status === 'closed') {
+                    $q->where('status', 'done');
+                } elseif ($this->status === 'given') {
+                    $q->where('sample_given', true);
+                }
             })
             ->latest()
             ->get();
@@ -466,12 +574,49 @@ class SamplesPage extends Component
             'issueBatches' => $issueBatches,
             'sampleDays' => (int) $rules['sample_no_trial_days'],
             'weighted' => $open ? $this->weightedScore($open) : null,
-            'openCount' => $samples->where('status', '!=', 'done')->count(),
-            'issuedQty' => (float) $samples->where('direction', 'issued')->sum('qty'),
-            'convertedCount' => $samples->where('converted_to_order', true)->count(),
-            'notConvertedCount' => $samples->where('status', 'done')->where('converted_to_order', false)->count(),
-            'closing' => $this->closeId ? $samples->firstWhere('id', $this->closeId) : null,
-        ])->layoutData(['workspace' => $this->workspace, 'title' => 'Samples', 'hideBreadcrumb' => true]);
+            'counts' => $counts,
+            'kpis' => $this->board === 'requests'
+                ? [
+                    ['key' => 'pending', 'label' => 'Pending', 'tone' => 'hold', 'icon' => 'file-clock', 'foot' => 'Waiting on approval', 'href' => route('inv.samples', ['status' => 'pending'])],
+                    ['key' => 'approved', 'label' => 'Approved', 'tone' => 'active', 'icon' => 'badge-check', 'foot' => 'Issued to sampling', 'href' => route('inv.samples', ['status' => 'approved'])],
+                    ['key' => 'rejected', 'label' => 'Rejected', 'tone' => 'blacklist', 'icon' => 'shield-off', 'foot' => 'Not issued', 'href' => route('inv.samples', ['status' => 'rejected'])],
+                ]
+                : [
+                    ['key' => 'sampling', 'label' => 'Sampling', 'tone' => 'active', 'icon' => 'flask-conical', 'foot' => 'Out with the buyer', 'href' => route('inv.samples.issued', ['status' => 'sampling'])],
+                    ['key' => 'given', 'label' => 'Sample given', 'tone' => 'all', 'icon' => 'badge-check', 'foot' => 'Marked as given', 'href' => route('inv.samples.issued', ['status' => 'given'])],
+                    ['key' => 'closed', 'label' => 'Closed', 'tone' => 'hold', 'icon' => 'circle-pause', 'foot' => 'Feedback recorded', 'href' => route('inv.samples.issued', ['status' => 'closed'])],
+                ],
+            'closing' => $this->closeId ? Sample::find($this->closeId) : null,
+            'approving' => $this->approveId
+                ? Sample::query()->with(['product', 'batch.location.warehouse', 'lead', 'customer', 'packSize'])->find($this->approveId)
+                : null,
+            'approvingLines' => $this->approveId
+                ? (Sample::find($this->approveId)?->groupLines() ?? collect())
+                : collect(),
+            'canApproveSamples' => auth()->user()->can('approvals.approve') || auth()->user()->can('inventory.edit'),
+        ])->layoutData([
+            'workspace' => $this->workspace,
+            'title' => $this->board === 'issued' ? 'Issued samples' : 'Sample requests',
+        ]);
+    }
+
+    private function approvalFor(Sample $sample): ?ApprovalRequest
+    {
+        return ApprovalRequest::query()
+            ->where('type', ApprovalType::SAMPLE_ISSUE)
+            ->where('entity_type', $sample->getMorphClass())
+            ->where('entity_id', $sample->id)
+            ->latest('id')
+            ->first();
+    }
+
+    private function authorizeApprove(?ApprovalRequest $request): void
+    {
+        abort_unless($request, 422, 'No approval request for this sample.');
+        if (auth()->user()->can('approve', $request)) {
+            return;
+        }
+        abort_unless(auth()->user()->can('inventory.edit'), 403);
     }
 
     private function weightedScore(Sample $sample): ?float

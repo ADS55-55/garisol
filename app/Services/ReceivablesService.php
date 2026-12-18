@@ -160,19 +160,22 @@ class ReceivablesService
                 'sort' => ($inv->invoice_date?->timestamp ?? 0) * 10 + 1,
                 'type' => 'INVOICE',
                 'ref' => $inv->invoice_number,
+                'particular' => 'Goods sold',
+                'against' => $inv->invoice_number,
                 'debit' => (float) $inv->grand_total,
                 'credit' => 0.0,
                 'meta' => ['invoice_id' => $inv->id],
             ]);
         }
 
-        // Cancelled invoices still show if we want history — include as debit then credit via CN
         foreach ($customer->invoices()->where('status', InvoiceStatus::CANCELLED)->get() as $inv) {
             $entries->push([
                 'date' => $inv->invoice_date?->toDateString(),
                 'sort' => ($inv->invoice_date?->timestamp ?? 0) * 10 + 1,
                 'type' => 'INVOICE',
                 'ref' => $inv->invoice_number.' (cancelled)',
+                'particular' => 'Goods sold',
+                'against' => $inv->invoice_number.' (cancelled)',
                 'debit' => (float) $inv->grand_total,
                 'credit' => 0.0,
                 'meta' => ['invoice_id' => $inv->id],
@@ -182,15 +185,23 @@ class ReceivablesService
         $receipts = PaymentReceipt::query()
             ->where('customer_id', $customer->id)
             ->where('status', PaymentReceiptStatus::CLEARED)
-            ->with('allocations')
+            ->with('allocations.invoice')
             ->get();
 
         foreach ($receipts as $r) {
+            $against = $r->allocations
+                ->map(fn ($allocation) => $allocation->invoice?->invoice_number)
+                ->filter()
+                ->unique()
+                ->implode(', ');
+            $how = trim(($r->mode?->value ?? '').($r->reference_no ? ' · '.$r->reference_no : ''));
             $entries->push([
                 'date' => $r->receipt_date?->toDateString(),
                 'sort' => ($r->receipt_date?->timestamp ?? 0) * 10 + 2,
                 'type' => 'RECEIPT',
                 'ref' => $r->receipt_number.' · '.$r->mode?->value,
+                'particular' => 'Payment received'.($how !== '' ? ' · '.$how : ''),
+                'against' => $against !== '' ? $against : 'On account',
                 'debit' => 0.0,
                 'credit' => round((float) $r->allocations->whereNotNull('invoice_id')->sum('amount'), 2),
                 'meta' => ['receipt_id' => $r->id],
@@ -200,6 +211,7 @@ class ReceivablesService
         $notes = CreditDebitNote::query()
             ->where('customer_id', $customer->id)
             ->where('status', NoteStatus::APPROVED->value)
+            ->with('invoice')
             ->get();
 
         foreach ($notes as $n) {
@@ -210,6 +222,8 @@ class ReceivablesService
                 'sort' => ($n->updated_at?->timestamp ?? 0) * 10 + 3,
                 'type' => $n->type->value.'_NOTE',
                 'ref' => $n->note_number,
+                'particular' => $isCredit ? 'Credit note' : 'Debit note',
+                'against' => $n->invoice?->invoice_number ?? $n->note_number,
                 'debit' => $isCredit ? 0.0 : $total,
                 'credit' => $isCredit ? $total : 0.0,
                 'meta' => ['note_id' => $n->id],
@@ -226,6 +240,8 @@ class ReceivablesService
                 'date' => $row['date'],
                 'type' => $row['type'],
                 'ref' => $row['ref'],
+                'particular' => $row['particular'] ?? $row['type'],
+                'against' => $row['against'] ?? $row['ref'],
                 'debit' => $row['debit'],
                 'credit' => $row['credit'],
                 'balance' => $running,
@@ -234,6 +250,59 @@ class ReceivablesService
         }
 
         return $ledger;
+    }
+
+    /**
+     * One row per customer: total debit, total credit, and what they still owe.
+     *
+     * @return Collection<int, array{id:int,name:string,code:string,city:string,debit:float,credit:float,balance:float}>
+     */
+    public function customerBalances(): Collection
+    {
+        $debits = Invoice::query()
+            ->selectRaw('customer_id, SUM(grand_total) as total')
+            ->groupBy('customer_id')
+            ->pluck('total', 'customer_id');
+
+        $credits = PaymentAllocation::query()
+            ->selectRaw('payment_receipts.customer_id as customer_id, SUM(payment_allocations.amount) as total')
+            ->join('payment_receipts', 'payment_receipts.id', '=', 'payment_allocations.receipt_id')
+            ->whereNotNull('payment_allocations.invoice_id')
+            ->where('payment_receipts.status', PaymentReceiptStatus::CLEARED->value)
+            ->whereNull('payment_receipts.deleted_at')
+            ->groupBy('payment_receipts.customer_id')
+            ->pluck('total', 'customer_id');
+
+        $noteDebit = [];
+        $noteCredit = [];
+        foreach (CreditDebitNote::query()->where('status', NoteStatus::APPROVED->value)->get(['customer_id', 'type', 'amount', 'gst_amount']) as $note) {
+            $total = (float) $note->amount + (float) $note->gst_amount;
+            $bucket = $note->type === NoteType::CREDIT ? 'credit' : 'debit';
+            if ($bucket === 'credit') {
+                $noteCredit[$note->customer_id] = round(($noteCredit[$note->customer_id] ?? 0) + $total, 2);
+            } else {
+                $noteDebit[$note->customer_id] = round(($noteDebit[$note->customer_id] ?? 0) + $total, 2);
+            }
+        }
+
+        return Customer::query()
+            ->orderBy('name')
+            ->get(['id', 'name', 'customer_code', 'city'])
+            ->map(function (Customer $customer) use ($debits, $credits, $noteDebit, $noteCredit) {
+                $debit = round((float) ($debits[$customer->id] ?? 0) + ($noteDebit[$customer->id] ?? 0), 2);
+                $credit = round((float) ($credits[$customer->id] ?? 0) + ($noteCredit[$customer->id] ?? 0), 2);
+
+                return [
+                    'id' => $customer->id,
+                    'name' => $customer->name,
+                    'code' => $customer->customer_code,
+                    'city' => $customer->city,
+                    'debit' => $debit,
+                    'credit' => $credit,
+                    'balance' => round($debit - $credit, 2),
+                ];
+            })
+            ->values();
     }
 
     public function ledgerCsv(Customer $customer): string

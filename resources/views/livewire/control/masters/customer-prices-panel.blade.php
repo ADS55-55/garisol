@@ -1,5 +1,5 @@
 <div>
-    <p class="gr-muted" style="font-size:12px;margin-top:0">Read-only. Special rates are created from CRM price lists.</p>
+    <p class="gr-muted" style="font-size:12px;margin-top:0">Historical special rates. Selling is quoted on the order, above the Control buyer base.</p>
 
     <x-data-table-toolbar :search="$search" :per-page="$perPage" />
 

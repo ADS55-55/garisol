@@ -3,9 +3,9 @@
 namespace App\Support;
 
 use App\Models\ChemicalGroup;
+use App\Models\ExpenseHead;
 use App\Models\Customer;
 use App\Models\CustomerGrade;
-use App\Models\CustomerPrice;
 use App\Models\LeadSource;
 use App\Models\NumberSeries;
 use App\Models\OrgUnit;
@@ -28,9 +28,10 @@ class MasterCatalog
             self::card('uom', 'Products & stock', 'Units of Measure', 'KG, litre, drum and the conversions between them.', 'ruler', 'units', 'control.masters.units-panel'),
             self::card('warehouses', 'Products & stock', 'Warehouses & Locations', 'Warehouses, zones and storage locations.', 'warehouse', 'warehouses', 'control.masters.warehouses-panel'),
             self::card('terms', 'Commercial', 'Payment Terms', 'Advance, credit days and the default term.', 'calendar-clock', 'terms', 'control.masters.payment-terms-panel'),
+            self::card('expenses', 'Commercial', 'Sundry expenses', 'Heads for payments that are not against a supplier GRN.', 'receipt', 'heads', 'control.masters.expense-heads-panel'),
             self::card('grading', 'Commercial', 'Customer Grading', 'Grade bands, thresholds and auto-approval rules.', 'award', 'grades', 'control.masters.customer-grades-panel'),
             self::card('customers', 'Commercial', 'Customers', 'Trading accounts and the grade on each one.', 'building-2', 'customers', null),
-            self::card('prices', 'Commercial', 'Customer Price Lists', 'Prices agreed per customer. Read-only from here.', 'tag', 'prices', 'control.masters.customer-prices-panel'),
+            self::card('prices', 'Commercial', 'Buyer pricing', 'Base selling price. An order has to sit above this.', 'tag', 'prices', null),
             self::card('series', 'Commercial', 'Numbering Series', 'How document numbers are generated.', 'hash', 'series', 'control.masters.number-series-panel'),
             self::card('leadsources', 'Sales & people', 'Lead Sources', 'Where new leads come from.', 'radar', 'sources', 'control.masters.lead-sources-panel'),
             self::card('org', 'Sales & people', 'Departments & Branches', 'Departments, designations and branches.', 'network', 'units', 'control.masters.org-units-panel'),
@@ -56,7 +57,11 @@ class MasterCatalog
         }
 
         if ($card['key'] === 'customers') {
-            return route('crm.customers');
+            return route('control.customers');
+        }
+
+        if ($card['key'] === 'prices') {
+            return route('control.pricing.buyer');
         }
 
         return route('control.masters.show', $card['key']);
@@ -70,9 +75,10 @@ class MasterCatalog
             'uom' => UnitOfMeasure::query()->count(),
             'warehouses' => Warehouse::query()->count(),
             'terms' => PaymentTerm::query()->count(),
+            'expenses' => ExpenseHead::query()->count(),
             'grading' => CustomerGrade::query()->count(),
             'customers' => Customer::query()->count(),
-            'prices' => CustomerPrice::query()->count(),
+            'prices' => Product::query()->where('standard_price', '>', 0)->count(),
             'series' => NumberSeries::query()->count(),
             'leadsources' => LeadSource::query()->count(),
             'org' => OrgUnit::query()->count(),

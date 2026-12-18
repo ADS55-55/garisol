@@ -43,6 +43,12 @@ class PortalOrderCreate extends \App\Livewire\Ops\OrdersCreatePage
             $payload,
             (new \App\Http\Requests\Ops\StoreSalesOrderRequest)->rules()
         )->validate();
+        if ($this->hasBlockedRates()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'lines' => 'A line is at or below the base selling price. The order cannot be placed.',
+            ]);
+        }
+        $this->assertRatesAboveBase($validated['lines']);
 
         $customer = Customer::query()->findOrFail($this->customerId);
         $orderTotal = collect($this->lines)->sum(function ($line) {

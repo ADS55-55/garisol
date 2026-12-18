@@ -51,7 +51,7 @@ class OrdersCreatePage extends Component
         $this->resetDraft();
 
         if ($this->customerId) {
-            $exists = Customer::query()->ownedBy(auth()->user())->whereKey($this->customerId)->exists();
+            $exists = Customer::query()->ownedBy(auth()->user())->orderable()->whereKey($this->customerId)->exists();
             if (! $exists) {
                 $this->customerId = null;
             }
@@ -160,6 +160,17 @@ class OrdersCreatePage extends Component
         $rate = (float) ($this->draft['rate'] ?? 0);
         if ($rate <= 0) {
             $this->addError('draft.rate', 'Enter the rate.');
+
+            return;
+        }
+        $base = max((float) ($this->draft['floor_price'] ?? 0), (float) ($this->draft['effective_price'] ?? 0));
+        if ($base <= 0) {
+            $this->addError('draft.rate', 'This product has no base selling price yet.');
+
+            return;
+        }
+        if ($rate <= $base + 0.0001) {
+            $this->addError('draft.rate', 'The rate has to sit above the base price of '.format_inr($base).'.');
 
             return;
         }
@@ -294,8 +305,8 @@ class OrdersCreatePage extends Component
         $this->draft['gst_rate_pct'] = (float) $product->gst_rate_pct;
         $this->draft['uom'] = $product->uom;
         $this->draft['source'] = $price['source'];
-        if ($prefillRate || blank($this->draft['rate'])) {
-            $this->draft['rate'] = $price['effective_price'];
+        if ($prefillRate) {
+            $this->draft['rate'] = '';
         }
     }
 
@@ -320,8 +331,8 @@ class OrdersCreatePage extends Component
         $this->lines[$index]['uom'] = $product->uom;
         $this->lines[$index]['source'] = $price['source'];
 
-        if ($prefillRate || blank($this->lines[$index]['rate'])) {
-            $this->lines[$index]['rate'] = $price['effective_price'];
+        if ($prefillRate) {
+            $this->lines[$index]['rate'] = '';
         }
     }
 
@@ -344,6 +355,12 @@ class OrdersCreatePage extends Component
         ];
 
         $validated = Validator::make($payload, (new StoreSalesOrderRequest)->rules())->validate();
+        if ($this->hasBlockedRates()) {
+            throw ValidationException::withMessages([
+                'lines' => 'A line is at or below the base selling price. Raise the rate or the order cannot be placed.',
+            ]);
+        }
+        $this->assertRatesAboveBase($validated['lines']);
 
         try {
             $order = $orders->place($validated, auth()->user());
@@ -369,8 +386,10 @@ class OrdersCreatePage extends Component
     {
         $customers = Customer::query()
             ->ownedBy(auth()->user())
+            ->orderable()
+            ->with('paymentTerm')
             ->orderBy('name')
-            ->get(['id', 'name', 'customer_code', 'state_code', 'credit_limit']);
+            ->get(['id', 'name', 'customer_code', 'state_code', 'credit_limit', 'in_main_book', 'payment_term_id']);
 
         $products = Product::query()
             ->with('packSizes')
@@ -415,9 +434,10 @@ class OrdersCreatePage extends Component
             $runningGst += $tax['gst'];
 
             $effective = $line['effective_price'] !== null ? (float) $line['effective_price'] : null;
-            $floor = $line['floor_price'] !== null ? (float) $line['floor_price'] : null;
-            $belowFloor = $floor !== null && $rate > 0 && $rate < $floor - 0.0001;
-            $belowEffective = $effective !== null && $rate > 0 && $rate < $effective - 0.0001;
+            $floor = $line['floor_price'] !== null ? (float) $line['floor_price'] : ($effective ?? null);
+            $base = max((float) ($floor ?? 0), (float) ($effective ?? 0));
+            $noBase = $base <= 0;
+            $belowBase = $rate > 0 && ($noBase || $rate <= $base + 0.0001);
 
             $lineHints[$i] = [
                 'taxable' => $taxable,
@@ -427,9 +447,10 @@ class OrdersCreatePage extends Component
                 'sgst' => $tax['sgst'],
                 'igst' => $tax['igst'],
                 'mode' => $tax['mode'],
-                'below_floor' => $belowFloor,
-                'below_effective' => $belowEffective,
-                'needs_approval' => $belowFloor || $belowEffective,
+                'below_floor' => $belowBase,
+                'below_effective' => false,
+                'needs_approval' => $belowBase,
+                'blocked' => $belowBase,
             ];
         }
 
@@ -457,6 +478,7 @@ class OrdersCreatePage extends Component
             'taxMode' => $taxMode,
             'packBatches' => $this->draftLots($products),
             'lineHints' => $lineHints,
+            'priceBlocked' => $this->hasBlockedRates(),
             'runningTaxable' => round($runningTaxable, 2),
             'runningGst' => round($runningGst, 2),
         ];
@@ -526,5 +548,43 @@ class OrdersCreatePage extends Component
             })
             ->filter()
             ->values();
+    }
+
+    protected function hasBlockedRates(): bool
+    {
+        foreach ($this->lines as $line) {
+            $rate = (float) ($line['rate'] ?? 0);
+            $base = max((float) ($line['floor_price'] ?? 0), (float) ($line['effective_price'] ?? 0));
+            if ($rate > 0 && ($base <= 0 || $rate <= $base + 0.0001)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  list<array{product_id:int,rate:float|string}>  $lines
+     */
+    protected function assertRatesAboveBase(array $lines): void
+    {
+        foreach ($lines as $row) {
+            $product = Product::query()->find($row['product_id'] ?? null);
+            if (! $product) {
+                continue;
+            }
+            $base = max((float) $product->standard_price, (float) $product->floor_price);
+            $rate = (float) ($row['rate'] ?? 0);
+            if ($base <= 0) {
+                throw ValidationException::withMessages([
+                    'lines' => $product->item_code.' has no base selling price yet. The order cannot be placed.',
+                ]);
+            }
+            if ($rate <= $base + 0.0001) {
+                throw ValidationException::withMessages([
+                    'lines' => $product->item_code.' has to sell above the base price of '.format_inr($base).'. The order cannot be placed.',
+                ]);
+            }
+        }
     }
 }

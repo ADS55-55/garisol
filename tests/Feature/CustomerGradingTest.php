@@ -25,7 +25,7 @@ class CustomerGradingTest extends TestCase
     use CreatesGarrisolWorld;
     use RefreshDatabase;
 
-    public function test_grade_a_price_within_allowance_is_auto_approved_and_audited(): void
+    public function test_order_at_or_below_the_base_selling_price_is_rejected(): void
     {
         $this->seedFoundation();
         $this->seed(ControlWorkspaceSeeder::class);
@@ -35,49 +35,16 @@ class CustomerGradingTest extends TestCase
         $product = $this->makeProduct(standard: 100, floor: 100);
         $product->update(['gst_rate_pct' => 0]);
 
-        $order = app(OrderService::class)->place([
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        app(OrderService::class)->place([
             'customer_id' => $customer->id,
             'lines' => [[
                 'product_id' => $product->id,
                 'qty' => 1,
-                'rate' => 99,
+                'rate' => 100,
                 'uom' => 'KG',
             ]],
         ], $owner);
-
-        $this->assertSame(SalesOrderStatus::APPROVED, $order->status);
-        $this->assertSame('Auto-approved (Grade A rule)', $order->auto_approval_note);
-        $this->assertDatabaseHas('audit_logs', [
-            'action' => 'order.auto_approved',
-            'entity_id' => $order->id,
-            'entity_label' => $order->so_number,
-        ]);
-    }
-
-    public function test_grade_c_price_below_floor_goes_to_sales_head_approval(): void
-    {
-        $this->seedFoundation();
-        $this->seed(ControlWorkspaceSeeder::class);
-        $owner = $this->makeUser(UserType::IN_HOUSE_SALES, 'sales-grade-c@test.in');
-        $customer = $this->makeCustomer($owner);
-        $customer->update(['grade_id' => $this->grade('C')->id]);
-        $product = $this->makeProduct(standard: 100, floor: 100);
-        $product->update(['gst_rate_pct' => 0]);
-
-        $order = app(OrderService::class)->place([
-            'customer_id' => $customer->id,
-            'lines' => [[
-                'product_id' => $product->id,
-                'qty' => 1,
-                'rate' => 99,
-                'uom' => 'KG',
-            ]],
-        ], $owner);
-
-        $this->assertSame(SalesOrderStatus::PENDING_APPROVAL, $order->status);
-        $approval = $order->approvalRequests()->first();
-        $this->assertSame('PRICE_VARIANCE', $approval->type->value);
-        $this->assertSame('PENDING_L1', $approval->status->value);
     }
 
     public function test_grade_a_credit_allowance_auto_approves_five_percent_and_holds_fifteen(): void
@@ -89,8 +56,8 @@ class CustomerGradingTest extends TestCase
         $overCustomer = $this->makeCustomer($owner, 10000);
         $withinCustomer->update(['grade_id' => $this->grade('A')->id]);
         $overCustomer->update(['grade_id' => $this->grade('A')->id]);
-        $withinProduct = $this->makeProduct(standard: 10500, floor: 10500);
-        $overProduct = $this->makeProduct(standard: 11500, floor: 11500);
+        $withinProduct = $this->makeProduct(standard: 10000, floor: 10000);
+        $overProduct = $this->makeProduct(standard: 10000, floor: 10000);
         $withinProduct->update(['gst_rate_pct' => 0]);
         $overProduct->update(['gst_rate_pct' => 0]);
 

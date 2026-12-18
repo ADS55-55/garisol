@@ -94,7 +94,7 @@ class Navigation
             ],
             'CRM' => [
                 ['label' => null, 'items' => [
-                    ['label' => 'Customers', 'route' => self::isPortalUser($user) ? 'portal.customers' : 'crm.customers', 'icon' => 'building-2', 'permission' => 'customers.view', 'active' => self::isPortalUser($user) ? 'portal.customers*' : 'crm.customers*'],
+                    ['label' => 'CRM customers', 'route' => self::isPortalUser($user) ? 'portal.customers' : 'crm.customers', 'icon' => 'building-2', 'permission' => 'customers.view', 'active' => self::isPortalUser($user) ? 'portal.customers*' : 'crm.customers*'],
                     ['label' => 'Leads', 'route' => self::isPortalUser($user) ? 'portal.leads' : 'crm.leads', 'icon' => 'sparkles', 'permission' => 'customers.view'],
                     ['label' => 'Onboarding', 'route' => 'crm.onboarding', 'icon' => 'clipboard-check', 'permission' => 'customers.create', 'active' => 'crm.onboarding*'],
                     ['label' => 'Sales Team', 'route' => 'crm.team', 'icon' => 'users', 'permission' => 'targets.view'],
@@ -102,7 +102,6 @@ class Navigation
                     ['label' => 'Visit Reports', 'route' => 'crm.visit-reports', 'icon' => 'file-clock', 'permission' => 'visits.view'],
                     ['label' => 'Follow-ups', 'route' => 'crm.followups', 'icon' => 'bell-ring', 'permission' => 'visits.view'],
                     ['label' => 'Pipeline', 'route' => 'crm.pipeline', 'icon' => 'kanban-square', 'permission' => 'visits.view'],
-                    ['label' => 'Price Lists', 'route' => 'crm.pricelists', 'icon' => 'tags', 'permission' => 'customers.view'],
                     ['label' => 'My Approvals (L1)', 'route' => 'command.approvals', 'icon' => 'circle-check', 'permission' => 'approvals.view', 'params' => ['level' => 1], 'active' => 'command.approvals'],
                 ]],
             ],
@@ -136,18 +135,22 @@ class Navigation
                     ['label' => 'Adjustments', 'route' => 'inv.adjustments', 'icon' => 'sliders-horizontal', 'permission' => 'inventory.view'],
                 ]],
                 ['label' => 'Sampling', 'items' => [
-                    ['label' => 'Samples & Trials', 'route' => 'inv.samples', 'icon' => 'flask-conical', 'permission' => 'inventory.view'],
+                    ['label' => 'Sample requests', 'route' => 'inv.samples', 'icon' => 'file-clock', 'permission' => 'inventory.view', 'active' => 'inv.samples'],
+                    ['label' => 'Issued samples', 'route' => 'inv.samples.issued', 'icon' => 'flask-conical', 'permission' => 'inventory.view'],
                 ]],
             ],
             'ACCOUNTS' => [
-                ['label' => null, 'items' => [
-                    ['label' => 'Receivables', 'route' => 'accounts.receivables', 'icon' => 'wallet', 'permission' => 'accounts.view'],
-                    ['label' => 'Payment Receipts', 'route' => 'accounts.receipts', 'icon' => 'credit-card', 'permission' => 'accounts.view'],
-                    ['label' => 'Post-Dated Cheques', 'route' => 'accounts.cheques', 'icon' => 'calendar-clock', 'permission' => 'accounts.view'],
-                    ['label' => 'Credit Notes', 'route' => 'accounts.notes', 'icon' => 'file-minus-2', 'permission' => 'accounts.view', 'params' => ['type' => 'credit']],
-                    ['label' => 'Debit Notes', 'route' => 'accounts.notes', 'icon' => 'file-plus-2', 'permission' => 'accounts.view', 'params' => ['type' => 'debit']],
-                    ['label' => 'Customer Ledger', 'route' => 'accounts.ledger', 'icon' => 'book-open', 'permission' => 'accounts.view'],
-                    ['label' => 'Tally Export', 'route' => 'accounts.tally', 'icon' => 'file-output', 'permission' => 'accounts.view'],
+                ['label' => 'Customer ledger', 'items' => [
+                    ['label' => 'Customer ledger', 'route' => 'accounts.ledger', 'icon' => 'book-open', 'permission' => 'accounts.view'],
+                    ['label' => 'Trial balance', 'route' => 'accounts.trial-balance', 'icon' => 'scale', 'permission' => 'accounts.view'],
+                ]],
+                ['label' => 'Actions', 'items' => [
+                    ['label' => 'Receivables', 'route' => 'accounts.receivables', 'icon' => 'wallet', 'permission' => 'accounts.view', 'active' => ['accounts.receivables', 'accounts.receivables.book', 'accounts.receivables.collect', 'accounts.receivables.history']],
+                    ['label' => 'Payables', 'route' => 'accounts.payables', 'icon' => 'landmark', 'permission' => 'accounts.view', 'active' => ['accounts.payables', 'accounts.payables.book', 'accounts.payables.grn', 'accounts.payables.sundry', 'accounts.payables.history']],
+                ]],
+                ['label' => 'Notes', 'items' => [
+                    ['label' => 'Credit notes', 'route' => 'accounts.notes', 'icon' => 'file-minus-2', 'permission' => 'accounts.view', 'params' => ['type' => 'credit'], 'active' => ['accounts.notes', 'accounts.notes.raise', 'accounts.notes.history']],
+                    ['label' => 'Debit notes', 'route' => 'accounts.notes', 'icon' => 'file-plus-2', 'permission' => 'accounts.view', 'params' => ['type' => 'debit'], 'active' => ['accounts.notes', 'accounts.notes.raise', 'accounts.notes.history']],
                 ]],
             ],
             'HR' => [
@@ -182,11 +185,18 @@ class Navigation
             'CONTROL' => [
                 ['label' => null, 'items' => [
                     ['label' => 'Masters', 'route' => 'control.masters', 'icon' => 'database', 'permission' => 'masters.view', 'active' => 'control.masters*'],
-                    ['label' => 'Entities', 'route' => 'control.entities', 'icon' => 'building-2', 'permission' => 'masters.view', 'active' => 'control.entities'],
                     ['label' => 'Users & Roles', 'route' => 'control.users', 'icon' => 'user-cog', 'permission' => 'users.view', 'active' => 'control.users*'],
                     ['label' => 'Audit Log', 'route' => 'control.audit', 'icon' => 'scroll-text', 'permission' => 'audit.view'],
                     ['label' => 'Settings', 'route' => 'control.settings', 'icon' => 'settings', 'permission' => 'settings.view'],
                     ['label' => 'Integrations', 'route' => 'control.integrations', 'icon' => 'plug', 'permission' => 'settings.view'],
+                ]],
+                ['label' => 'Entities', 'items' => [
+                    ['label' => 'Suppliers', 'route' => 'control.entities', 'icon' => 'truck', 'permission' => 'masters.view', 'active' => 'control.entities*'],
+                    ['label' => 'Customers', 'route' => 'control.customers', 'icon' => 'building-2', 'permission' => 'customers.view', 'active' => 'control.customers*'],
+                ]],
+                ['label' => 'Pricing', 'items' => [
+                    ['label' => 'Buyer', 'route' => 'control.pricing.buyer', 'icon' => 'tags', 'permission' => 'masters.view', 'active' => 'control.pricing.buyer'],
+                    ['label' => 'Supplier', 'route' => 'control.pricing.supplier', 'icon' => 'truck', 'permission' => 'masters.view', 'active' => 'control.pricing.supplier'],
                 ]],
             ],
             'PORTAL' => [

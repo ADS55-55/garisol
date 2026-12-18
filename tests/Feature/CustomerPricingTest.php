@@ -7,6 +7,7 @@ use App\Enums\UserType;
 use App\Livewire\Crm\Customer360;
 use App\Livewire\Crm\OnboardingWizard;
 use App\Livewire\Crm\PriceListsPage;
+use App\Models\Customer;
 use App\Models\CustomerPrice;
 use App\Models\PaymentTerm;
 use App\Models\ProductPriceHistory;
@@ -44,26 +45,65 @@ class CustomerPricingTest extends TestCase
         ]);
     }
 
-    public function test_custom_onboarding_requires_a_rate_on_every_product(): void
+    public function test_onboarding_does_not_collect_a_customer_price_list(): void
     {
         $this->seedFoundation();
         $user = $this->makeUser(UserType::SALES_HEAD, 'price-wizard@test.in');
         $this->makeProduct();
-        $term = PaymentTerm::query()->firstOrFail();
+        $term = PaymentTerm::query()->where('advance_pct', '>=', 100)->firstOrFail();
 
         Livewire::actingAs($user)
             ->test(OnboardingWizard::class)
             ->set('step', 2)
+            ->assertSee('100% Advance')
+            ->assertDontSee('Credit limit (₹)')
+            ->assertDontSee('Credit period (days)')
+            ->assertDontSee('C · Standard')
             ->set('form.payment_term_id', $term->id)
             ->set('form.credit_limit', 10000)
             ->set('form.credit_period_days', 30)
-            ->set('form.price_mode', 'custom')
             ->call('nextStep')
-            ->assertHasErrors('form.price_rates')
-            ->assertSet('step', 2);
+            ->assertHasNoErrors()
+            ->assertSet('step', 3)
+            ->assertSet('form.credit_limit', 0)
+            ->assertSet('form.credit_period_days', 0)
+            ->assertSet('form.grade_id', null)
+            ->assertSee('Save as CRM customer')
+            ->assertDontSee('Review')
+            ->assertDontSee('Submit for approval')
+            ->assertDontSee('Custom rate');
     }
 
-    public function test_price_list_updates_the_master_rate(): void
+    public function test_onboarding_creates_a_crm_customer_with_no_credit_or_grade(): void
+    {
+        $this->seedFoundation();
+        $user = $this->makeUser(UserType::AGENT, 'onboard-crm@test.in');
+        $term = PaymentTerm::query()->where('advance_pct', '>=', 100)->firstOrFail();
+
+        Livewire::actingAs($user)
+            ->test(OnboardingWizard::class)
+            ->set('form.name', 'Advance Dye House')
+            ->set('form.contact_name', 'Ravi')
+            ->set('form.phone', '9000000111')
+            ->set('form.city', 'Erode')
+            ->set('form.state_code', '33')
+            ->set('form.address', 'Peelamedu road, Erode')
+            ->set('form.payment_term_id', $term->id)
+            ->set('form.credit_limit', 250000)
+            ->set('form.grade_id', 1)
+            ->call('submit')
+            ->assertHasNoErrors()
+            ->assertRedirect(route('portal.customers', ['book' => 'crm']));
+
+        $customer = Customer::query()->where('name', 'Advance Dye House')->firstOrFail();
+        $this->assertFalse($customer->in_main_book);
+        $this->assertSame(0.0, (float) $customer->credit_limit);
+        $this->assertSame(0, (int) $customer->credit_period_days);
+        $this->assertNull($customer->grade_id);
+        $this->assertSame((int) $term->id, (int) $customer->payment_term_id);
+    }
+
+    public function test_buyer_pricing_updates_the_base_selling_price(): void
     {
         $this->seedFoundation();
         $user = $this->makeUser(UserType::SALES_HEAD, 'price-list@test.in');
@@ -71,50 +111,34 @@ class CustomerPricingTest extends TestCase
 
         Livewire::actingAs($user)
             ->test(PriceListsPage::class)
-            ->assertSee('Master rates')
+            ->assertSee('All products')
+            ->assertSee('Base set')
+            ->assertSee('Need a price')
+            ->assertSee('Category')
+            ->assertSee('Buyer base')
             ->assertSee($product->item_code)
             ->call('editMaster', $product->id)
             ->set('editPrice', '145')
             ->call('saveMaster');
 
-        $this->assertSame('145.00', $product->fresh()->standard_price);
+        $fresh = $product->fresh();
+        $this->assertSame('145.00', $fresh->standard_price);
+        $this->assertSame('145.00', $fresh->floor_price);
         $this->assertTrue(ProductPriceHistory::query()->where('product_id', $product->id)->where('standard_price', 145)->exists());
     }
 
-    public function test_customer_price_list_shows_every_master_product(): void
+    public function test_customer_360_has_no_price_list_tab(): void
     {
         $this->seedFoundation();
         $user = $this->makeUser(UserType::SALES_HEAD, 'price-360@test.in');
         $customer = $this->makeCustomer($user);
-        $product = $this->makeProduct(110, 90);
+        $this->makeProduct(110, 90);
 
         Livewire::actingAs($user)
             ->test(Customer360::class, ['customer' => $customer])
+            ->assertDontSee('Price List')
             ->call('setTab', 'prices')
-            ->assertSee($product->item_code)
-            ->assertSee('Master rate')
-            ->assertSee('Category');
-    }
-
-    public function test_customer_rate_mode_stays_until_it_is_changed(): void
-    {
-        $this->seedFoundation();
-        $user = $this->makeUser(UserType::SALES_HEAD, 'price-mode@test.in');
-        $customer = $this->makeCustomer($user);
-
-        Livewire::actingAs($user)
-            ->test(PriceListsPage::class)
-            ->set('scope', 'customers')
-            ->call('setCustomerMode', $customer->id, 'master_custom');
-
-        $this->assertSame('master_custom', $customer->fresh()->price_mode);
-
-        Livewire::actingAs($user)
-            ->test(Customer360::class, ['customer' => $customer->fresh()])
-            ->call('setTab', 'prices')
-            ->call('setPriceMode', 'custom');
-
-        $this->assertSame('custom', $customer->fresh()->price_mode);
+            ->assertSet('tab', 'overview');
     }
 
     public function test_request_credit_change_opens_the_form(): void

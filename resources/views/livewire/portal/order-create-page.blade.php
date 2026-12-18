@@ -38,7 +38,7 @@
                 <select class="gr-input" wire:model.live="customerId">
                     <option value="">Select customer…</option>
                     @foreach ($customers as $c)
-                        <option value="{{ $c->id }}">{{ $c->name }} · {{ $c->customer_code }}</option>
+                        <option value="{{ $c->id }}">{{ $c->name }} · {{ $c->customer_code }}{{ $c->in_main_book ? '' : ' · CRM · 100% advance' }}</option>
                     @endforeach
                 </select>
             @endif
@@ -131,8 +131,8 @@
                             @endforeach
                         </select>
                         @error('lines.'.$i.'.product_id') <div class="gr-error">{{ $message }}</div> @enderror
-                        @if ($hint['needs_approval'] ?? false)
-                            <div class="po-line-warn">Below floor / special — will need approval</div>
+                        @if ($hint['blocked'] ?? false)
+                            <div class="po-line-warn">Has to sit above the base selling price. This order cannot be placed.</div>
                         @endif
                     </div>
 
@@ -156,9 +156,8 @@
                     <div class="po-line-meta">
                         <span>
                             @if ($line['effective_price'] !== null)
-                                Eff. {{ format_inr($line['effective_price']) }}
-                                <span class="gr-quiet">({{ $line['source'] }})</span>
-                                · Floor {{ format_inr($line['floor_price']) }}
+                                Base {{ format_inr($line['effective_price'] ?? $line['floor_price']) }}
+                                · quote above this
                             @else
                                 Pricing —
                             @endif
@@ -177,7 +176,7 @@
             <div class="po-summary-grand"><span>Grand total</span><strong>{{ format_inr($orderTotal) }}</strong></div>
         </div>
         @error('customer_id') <div class="gr-error">{{ $message }}</div> @enderror
-        <button type="button" class="gr-btn primary po-submit" wire:click="place" wire:loading.attr="disabled" @disabled($blocks !== [])>
+        <button type="button" class="gr-btn primary po-submit" wire:click="place" wire:loading.attr="disabled" @disabled($blocks !== [] || ($priceBlocked ?? false) || count($lines) === 0)>
             Place order
         </button>
     </section>

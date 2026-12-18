@@ -4,8 +4,8 @@
             @php
                 $active = $activeStatus === $statusOption['key'];
                 $statusUrl = $statusOption['key'] === 'ACTIVE'
-                    ? route('crm.customers')
-                    : route('crm.customers', ['status' => $statusOption['key']]);
+                    ? route('control.customers')
+                    : route('control.customers', ['status' => $statusOption['key']]);
             @endphp
             <a
                 href="{{ $statusUrl }}"
@@ -26,11 +26,7 @@
 
     <div class="iv-list-bar">
         <div>
-            @can('create', App\Models\Customer::class)
-                <a href="{{ route('crm.onboarding') }}" class="gr-btn primary sm">
-                    <i data-lucide="plus"></i> New customer
-                </a>
-            @endcan
+            <span class="gr-quiet" style="font-size:13px">Approved buyers. A CRM customer lands here after transfer is approved.</span>
         </div>
         <div></div>
         <div class="leads-search-wrap" style="justify-self:end">
@@ -153,7 +149,7 @@
                         <td class="cust-actions-col">
                             <div class="cust-actions">
                                 <a
-                                    href="{{ route('crm.customers.show', $customer) }}"
+                                    href="{{ route('control.customers.show', $customer) }}"
                                     class="gr-btn sm"
                                     wire:navigate
                                 >Details</a>
