@@ -2,11 +2,14 @@
 
 namespace App\Livewire\Ops;
 
+use App\Enums\DispatchStatus;
 use App\Enums\UserType;
 use App\Livewire\Concerns\WithDataTable;
 use App\Models\Dispatch;
 use App\Models\SalesOrder;
+use App\Models\Sample;
 use App\Services\DispatchService;
+use App\Services\SampleRequestService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Livewire\Attributes\Layout;
@@ -28,14 +31,17 @@ class DispatchQueuePage extends Component
     #[Url]
     public string $q = '';
 
-    /** all | ready | short */
+    /** waiting | dispatched */
     #[Url]
-    public string $filter = 'all';
+    public string $filter = 'waiting';
 
     public function mount(): void
     {
         $this->authorize('viewAny', Dispatch::class);
         $this->perPage = 20;
+        if (! in_array($this->filter, ['waiting', 'dispatched'], true)) {
+            $this->filter = 'waiting';
+        }
         if (! $this->scopesToOwnOrders(auth()->user())) {
             $this->ensureRanks();
         }
@@ -43,7 +49,7 @@ class DispatchQueuePage extends Component
 
     public function setFilter(string $filter): void
     {
-        if (! in_array($filter, ['all', 'ready', 'short'], true)) {
+        if (! in_array($filter, ['waiting', 'dispatched'], true)) {
             return;
         }
         $this->filter = $filter;
@@ -78,6 +84,15 @@ class DispatchQueuePage extends Component
         }
     }
 
+    public function sendSample(int $sampleId, SampleRequestService $samples): void
+    {
+        $this->authorize('create', Dispatch::class);
+        $sample = Sample::query()->findOrFail($sampleId);
+        $samples->dispatch($sample, auth()->user());
+
+        $this->redirect(route('ops.sample-note', $sample), navigate: false);
+    }
+
     public function render(DispatchService $dispatch)
     {
         $this->perPage = 20;
@@ -101,10 +116,35 @@ class DispatchQueuePage extends Component
             ];
         });
 
-        if ($this->filter === 'ready') {
-            $enriched = $enriched->filter(fn ($row) => ! $row['short'])->values();
-        } elseif ($this->filter === 'short') {
-            $enriched = $enriched->filter(fn ($row) => $row['short'])->values();
+        $samples = Sample::query()
+            ->with(['product', 'customer', 'lead'])
+            ->whereNull('dispatched_at')
+            ->whereIn('status', ['pending_approval', 'sent_back', 'issued'])
+            ->when($this->q !== '', function ($query) {
+                $like = '%'.$this->q.'%';
+                $query->where(fn ($inner) => $inner
+                    ->where('sample_no', 'like', $like)
+                    ->orWhere('customer_name', 'like', $like)
+                    ->orWhere('product_name', 'like', $like));
+            })
+            ->latest('id')
+            ->get()
+            ->map(function (Sample $sample) {
+                return [
+                    'kind' => 'sample',
+                    'sample' => $sample,
+                    'short' => false,
+                    'ready' => $sample->status === 'issued',
+                ];
+            });
+
+        $enriched = $enriched->map(fn ($row) => $row + ['kind' => 'order']);
+        $ready += $samples->where('ready', true)->count();
+        $allCount = $rows->count() + $samples->count();
+        $enriched = $enriched->concat($samples)->values();
+
+        if ($this->filter === 'dispatched') {
+            $enriched = $this->dispatchedRows();
         }
 
         $page = $this->getPage();
@@ -120,19 +160,67 @@ class DispatchQueuePage extends Component
         return view('livewire.ops.dispatch-queue-page', [
             'orders' => $orders,
             'counts' => [
-                'all' => $rows->count(),
+                'all' => $allCount,
                 'ready' => $ready,
                 'short' => $short,
             ],
             'kpis' => [
-                ['key' => 'all', 'label' => 'Waiting', 'tone' => 'all', 'icon' => 'list-ordered', 'foot' => 'Still to leave'],
-                ['key' => 'ready', 'label' => 'Ready', 'tone' => 'active', 'icon' => 'truck', 'foot' => 'Stock covers the bill'],
-                ['key' => 'short', 'label' => 'Short', 'tone' => 'hold', 'icon' => 'triangle-alert', 'foot' => 'Stock is short'],
+                ['key' => 'all', 'label' => 'To send', 'tone' => 'all', 'icon' => 'list-ordered', 'foot' => 'Still in the factory'],
+                ['key' => 'ready', 'label' => 'Can send', 'tone' => 'active', 'icon' => 'truck', 'foot' => 'Warehouse has enough'],
+                ['key' => 'short', 'label' => 'Need stock', 'tone' => 'hold', 'icon' => 'triangle-alert', 'foot' => 'Warehouse is short'],
             ],
         ])->layoutData([
             'workspace' => $this->workspace,
             'title' => 'Dispatch Queue',
         ]);
+    }
+
+    private function dispatchedRows()
+    {
+        $user = auth()->user();
+        $like = '%'.$this->q.'%';
+
+        $shipments = Dispatch::query()
+            ->with(['salesOrder.customer', 'lines'])
+            ->where('status', '!=', DispatchStatus::CANCELLED)
+            ->when($this->scopesToOwnOrders($user), fn ($query) => $query->whereHas('salesOrder', fn ($order) => $order->ownedBy($user)))
+            ->when($this->q !== '', function ($query) use ($like) {
+                $query->where(function ($inner) use ($like) {
+                    $inner->where('dispatch_number', 'like', $like)
+                        ->orWhereHas('salesOrder', function ($order) use ($like) {
+                            $order->where('so_number', 'like', $like)
+                                ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', $like)->orWhere('customer_code', 'like', $like));
+                        });
+                });
+            })
+            ->get()
+            ->map(function (Dispatch $shipment) {
+                return [
+                    'kind' => 'shipment',
+                    'dispatch' => $shipment,
+                    'when' => $shipment->dispatch_date,
+                ];
+            });
+
+        $samples = Sample::query()
+            ->with(['product'])
+            ->whereNotNull('dispatched_at')
+            ->when($this->scopesToOwnOrders($user), fn ($query) => $query->where('created_by', $user->id))
+            ->when($this->q !== '', function ($query) use ($like) {
+                $query->where(fn ($inner) => $inner
+                    ->where('sample_no', 'like', $like)
+                    ->orWhere('delivery_note_no', 'like', $like)
+                    ->orWhere('customer_name', 'like', $like)
+                    ->orWhere('product_name', 'like', $like));
+            })
+            ->get()
+            ->map(fn (Sample $sample) => [
+                'kind' => 'sample-sent',
+                'sample' => $sample,
+                'when' => $sample->dispatched_at,
+            ]);
+
+        return $shipments->concat($samples)->sortByDesc(fn ($row) => $row['when']?->timestamp ?? 0)->values();
     }
 
     private function queued()

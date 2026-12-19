@@ -211,18 +211,16 @@ class HardeningSuiteTest extends TestCase
         $product = $this->makeProduct();
         $batch = $this->makeBatch($product, 20, $inventory);
         $order = $this->makeApprovedOrder($owner, $customer, $product, 10, 100);
-        $invoice = $this->coverOrderWithInvoice($order);
-        $invoice->lines()->update(['qty' => 4]);
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('exceeds invoiced');
+        $this->expectExceptionMessage('still to dispatch');
 
         app(DispatchService::class)->create($order, [
             'dispatch_date' => now()->toDateString(),
             'lines' => [[
                 'so_line_id' => $order->lines->first()->id,
                 'batch_id' => $batch->id,
-                'qty' => 5,
+                'qty' => 11,
             ]],
         ], $inventory);
     }

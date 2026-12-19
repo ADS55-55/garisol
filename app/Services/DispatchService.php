@@ -101,11 +101,11 @@ class DispatchService
     }
 
     /**
-     * Quantity that may still be dispatched: invoiced, and not already dispatched.
+     * Quantity that may still leave: ordered, and not already dispatched.
      */
     public function dispatchableQty(SalesOrderLine $line): float
     {
-        return max(0, round($this->invoicedQty($line) - $this->dispatchedQty($line), 3));
+        return $this->remainingQty($line);
     }
 
     /**
@@ -171,7 +171,7 @@ class DispatchService
                 $cap = $this->dispatchableQty($soLine);
                 if ($requested > $cap + 0.0001) {
                     throw new InvalidArgumentException(
-                        "Qty for {$soLine->product?->item_code} exceeds invoiced quantity still to dispatch ({$cap})."
+                        "Qty for {$soLine->product?->item_code} exceeds the quantity still to dispatch ({$cap})."
                     );
                 }
             }
@@ -340,8 +340,7 @@ class DispatchService
             ->whereDate('order_date', '<=', now()->toDateString())
             ->whereHas('lines', function ($query) {
                 $query->whereRaw(
-                    '(SELECT COALESCE(SUM(il.qty), 0) FROM invoice_lines il INNER JOIN invoices i ON i.id = il.invoice_id AND i.deleted_at IS NULL WHERE il.so_line_id = sales_order_lines.id AND il.deleted_at IS NULL AND i.status != ?) > (SELECT COALESCE(SUM(dl.qty), 0) FROM dispatch_lines dl WHERE dl.so_line_id = sales_order_lines.id AND dl.deleted_at IS NULL)',
-                    [InvoiceStatus::CANCELLED->value]
+                    'sales_order_lines.qty > (SELECT COALESCE(SUM(dl.qty), 0) FROM dispatch_lines dl WHERE dl.so_line_id = sales_order_lines.id AND dl.deleted_at IS NULL)'
                 );
             })
             ->with(['customer', 'owner', 'lines.product', 'lines.dispatchLines']);

@@ -11,6 +11,8 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Reports\ReportExportController;
 use App\Http\Controllers\ShellController;
 use App\Livewire\Accounts\ChequesPage;
+use App\Livewire\Accounts\GstPage;
+use App\Livewire\Accounts\JournalPage;
 use App\Livewire\Accounts\LedgerPage;
 use App\Livewire\Accounts\TallyPage;
 use App\Livewire\Buyer\BuyerDocumentsPage;
@@ -67,6 +69,9 @@ use App\Livewire\Hr\StatutoryPage;
 use App\Livewire\Inventory\AlertsPage;
 use App\Livewire\Inventory\BatchesPage;
 use App\Livewire\Inventory\QuarantinePage;
+use App\Livewire\Inventory\CreatePurchaseOrderPage;
+use App\Livewire\Inventory\PurchaseOrderShow;
+use App\Livewire\Inventory\PurchaseOrdersPage;
 use App\Livewire\Inventory\ReturnsPage;
 use App\Livewire\Inventory\SampleShow;
 use App\Livewire\Inventory\SamplesPage;
@@ -198,6 +203,10 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('permission:dispatch.create')->name('dispatch.pick');
         Route::get('/dispatch/orders/{order}', DispatchCreatePage::class)
             ->middleware('permission:dispatch.create')->name('dispatch.create');
+        Route::get('/samples/{sample}/note', \App\Http\Controllers\Ops\SampleDeliveryNoteController::class)
+            ->middleware('permission:dispatch.view')->name('sample-note');
+        Route::get('/samples/{sample}/note/pdf', [\App\Http\Controllers\Ops\SampleDeliveryNoteController::class, 'pdf'])
+            ->middleware('permission:dispatch.view')->name('sample-note.pdf');
         Route::get('/dispatch/{dispatch}/challan', DeliveryChallanController::class)
             ->middleware('permission:dispatch.view')->name('dispatch.challan');
         Route::get('/dispatch/{dispatch}/challan/pdf', [DeliveryChallanController::class, 'pdf'])
@@ -248,6 +257,9 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/batches', BatchesPage::class)->name('batches');
         Route::get('/alerts', AlertsPage::class)->name('alerts');
         Route::get('/inward', GrnInwardPage::class)->name('inward');
+        Route::get('/purchase-orders', PurchaseOrdersPage::class)->name('purchase-orders');
+        Route::get('/purchase-orders/create', CreatePurchaseOrderPage::class)->name('purchase-orders.create');
+        Route::get('/purchase-orders/{order}', PurchaseOrderShow::class)->name('purchase-orders.show');
         Route::get('/outward', OutwardPage::class)->name('outward');
         Route::get('/returns', ReturnsPage::class)->name('returns');
         Route::get('/adjustments', AdjustmentsPage::class)->name('adjustments');
@@ -272,6 +284,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/notes/raise', \App\Livewire\Accounts\RaiseNotePage::class)->name('notes.raise');
         Route::get('/notes/history', \App\Livewire\Accounts\NoteHistoryPage::class)->name('notes.history');
         Route::get('/ledger', LedgerPage::class)->name('ledger');
+        Route::get('/journals', JournalPage::class)->name('journals');
+        Route::get('/gst', GstPage::class)->name('gst');
         Route::get('/trial-balance', \App\Livewire\Accounts\TrialBalancePage::class)->name('trial-balance');
         Route::get('/tally', TallyPage::class)->name('tally');
     });
@@ -284,7 +298,7 @@ Route::middleware(['auth'])->group(function () {
         Route::redirect('/masters/suppliers', '/control/entities');
         Route::get('/masters/{master}', MasterDetailPage::class)
             ->middleware('permission:masters.view')
-            ->where('master', 'chemgroups|uom|warehouses|terms|expenses|grading|prices|series|leadsources|org|trials')
+            ->where('master', 'chemgroups|uom|warehouses|terms|expenses|grading|prices|series|leadsources|org|trials|hsn|accounts')
             ->name('masters.show');
         Route::get('/pricing/buyer', PriceListsPage::class)
             ->middleware('permission:masters.view')->name('pricing.buyer');

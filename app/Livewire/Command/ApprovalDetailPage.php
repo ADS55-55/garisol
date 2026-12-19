@@ -180,6 +180,7 @@ class ApprovalDetailPage extends Component
             ApprovalType::STOCK_WRITEOFF => 'Approve the stock write-off, or reject / send back with a note.',
             ApprovalType::STOCK_ADJUSTMENT => 'Approve the stock adjustment, or reject / send back with a note.',
             ApprovalType::SAMPLE_ISSUE => 'You can change the quantity, then approve to issue stock. Reject leaves inventory untouched.',
+            ApprovalType::PURCHASE_ORDER => 'Approve the purchase order so stores can inward against it, or reject it with a note.',
             ApprovalType::LEAVE => 'Approve the leave, or reject / send back with a note.',
             ApprovalType::EXIT_ACK => 'Acknowledge the exit, or send it back with a note.',
             default => 'Approve, or reject / send back with a note.',

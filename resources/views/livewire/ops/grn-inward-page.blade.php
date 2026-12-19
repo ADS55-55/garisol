@@ -168,8 +168,14 @@
                         <input class="gr-input" type="date" wire:model.live="header.supplier_invoice_date">
                     </label>
                     <label>
-                        <span class="gi-cap">PO reference</span>
-                        <input class="gr-input" wire:model="header.po_ref" placeholder="Optional">
+                        <span class="gi-cap">Purchase order <em>*</em></span>
+                        <select class="gr-input" wire:model.live="header.purchase_order_id">
+                            <option value="">Approved PO</option>
+                            @foreach ($purchaseOrders as $purchaseOrder)
+                                <option value="{{ $purchaseOrder->id }}">{{ $purchaseOrder->po_number }} — {{ $purchaseOrder->supplier?->name }}</option>
+                            @endforeach
+                        </select>
+                        @error('purchase_order_id') <small class="gr-error">{{ $message }}</small> @enderror
                     </label>
                     <label class="span-3">
                         <span class="gi-cap">Condition note</span>
@@ -279,6 +285,9 @@
                                     </div>
                                 </div>
                                 @error('lines.'.$i.'.product_id') <small class="gr-error">{{ $message }}</small> @enderror
+                                @if (! empty($line['po_open']))
+                                    <small class="gr-quiet">Still open on the PO: {{ $line['po_open'] }}</small>
+                                @endif
                             </label>
                         </div>
                         @php

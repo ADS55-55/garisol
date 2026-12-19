@@ -17,6 +17,11 @@ class Grn extends BusinessModel
         return $this->belongsTo(Supplier::class);
     }
 
+    public function purchaseOrder()
+    {
+        return $this->belongsTo(PurchaseOrder::class);
+    }
+
     public function enteredBy()
     {
         return $this->belongsTo(User::class, 'entered_by_id');

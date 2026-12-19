@@ -55,7 +55,7 @@ class WorkspaceNavigationTest extends TestCase
             ->assertOk()
             ->assertSee('Current Stock');
 
-        foreach (['inv.quarantine', 'inv.batches', 'inv.alerts', 'inv.inward', 'inv.outward', 'inv.returns', 'inv.adjustments', 'inv.samples'] as $name) {
+        foreach (['inv.quarantine', 'inv.batches', 'inv.alerts', 'inv.purchase-orders', 'inv.inward', 'inv.outward', 'inv.returns', 'inv.adjustments', 'inv.samples'] as $name) {
             $this->actingAs($admin)->get(route($name))->assertOk();
         }
 

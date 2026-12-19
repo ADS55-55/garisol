@@ -116,8 +116,7 @@ class Navigation
                     ['label' => 'Cash Sale', 'route' => 'ops.invoices', 'icon' => 'banknote', 'permission' => 'invoices.create', 'params' => ['cash_sale' => 1], 'active' => 'ops.invoices*'],
                 ]],
                 ['label' => 'Dispatch', 'items' => [
-                    ['label' => 'Dispatch Queue', 'route' => 'ops.dispatch', 'icon' => 'truck', 'permission' => 'dispatch.view', 'active' => ['ops.dispatch', 'ops.dispatch.challan']],
-                    ['label' => 'Create Dispatch', 'route' => 'ops.dispatch.pick', 'icon' => 'package-plus', 'permission' => 'dispatch.create', 'active' => ['ops.dispatch.pick', 'ops.dispatch.create']],
+                    ['label' => 'Dispatch Queue', 'route' => 'ops.dispatch', 'icon' => 'truck', 'permission' => 'dispatch.view', 'active' => ['ops.dispatch', 'ops.dispatch.create', 'ops.dispatch.challan']],
                     ['label' => 'Deliveries', 'route' => 'ops.deliveries', 'icon' => 'map-pin', 'permission' => 'dispatch.view'],
                 ]],
             ],
@@ -129,17 +128,21 @@ class Navigation
                     ['label' => 'Alerts', 'route' => 'inv.alerts', 'icon' => 'triangle-alert', 'permission' => 'inventory.view'],
                 ]],
                 ['label' => 'Movements', 'items' => [
+                    ['label' => 'Purchase orders', 'route' => 'inv.purchase-orders', 'icon' => 'file-plus', 'permission' => 'inventory.view', 'active' => 'inv.purchase-orders*'],
                     ['label' => 'Inward (GRN)', 'route' => 'inv.inward', 'icon' => 'package-open', 'permission' => 'inventory.view'],
                     ['label' => 'Outward / Issue', 'route' => 'inv.outward', 'icon' => 'package-minus', 'permission' => 'inventory.view'],
                     ['label' => 'Returns & Replacement', 'route' => 'inv.returns', 'icon' => 'rotate-ccw', 'permission' => 'inventory.view'],
                     ['label' => 'Adjustments', 'route' => 'inv.adjustments', 'icon' => 'sliders-horizontal', 'permission' => 'inventory.view'],
                 ]],
                 ['label' => 'Sampling', 'items' => [
-                    ['label' => 'Sample requests', 'route' => 'inv.samples', 'icon' => 'file-clock', 'permission' => 'inventory.view', 'active' => 'inv.samples'],
-                    ['label' => 'Issued samples', 'route' => 'inv.samples.issued', 'icon' => 'flask-conical', 'permission' => 'inventory.view'],
+                    ['label' => 'Samples', 'route' => 'inv.samples', 'icon' => 'file-clock', 'permission' => 'inventory.view', 'active' => 'inv.samples*'],
                 ]],
             ],
             'ACCOUNTS' => [
+                ['label' => 'Books', 'items' => [
+                    ['label' => 'Journals', 'route' => 'accounts.journals', 'icon' => 'notebook-pen', 'permission' => 'accounts.view'],
+                    ['label' => 'GST', 'route' => 'accounts.gst', 'icon' => 'percent', 'permission' => 'accounts.view'],
+                ]],
                 ['label' => 'Customer ledger', 'items' => [
                     ['label' => 'Customer ledger', 'route' => 'accounts.ledger', 'icon' => 'book-open', 'permission' => 'accounts.view'],
                     ['label' => 'Trial balance', 'route' => 'accounts.trial-balance', 'icon' => 'scale', 'permission' => 'accounts.view'],

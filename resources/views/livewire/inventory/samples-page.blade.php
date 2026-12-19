@@ -85,7 +85,7 @@
                                 @if ($board === 'requests' && $sample->status === 'pending_approval' && $canApproveSamples)
                                     <button type="button" class="gr-btn sm primary" wire:click="openApprove({{ $sample->id }})">Approve</button>
                                 @endif
-                                @if ($board === 'issued' && $sample->status === 'issued')
+                                @if ($sample->status === 'issued')
                                     @can('inventory.edit')
                                         <button type="button" class="gr-btn sm" wire:click="startClose({{ $sample->id }})">Close</button>
                                     @endcan

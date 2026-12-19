@@ -14,6 +14,7 @@ enum ApprovalType: string
     case STOCK_WRITEOFF = 'STOCK_WRITEOFF';
     case STOCK_ADJUSTMENT = 'STOCK_ADJUSTMENT';
     case SAMPLE_ISSUE = 'SAMPLE_ISSUE';
+    case PURCHASE_ORDER = 'PURCHASE_ORDER';
     case LEAVE = 'LEAVE';
     case EXIT_ACK = 'EXIT_ACK';
 
@@ -30,6 +31,7 @@ enum ApprovalType: string
             self::STOCK_WRITEOFF => 'Stock write-off',
             self::STOCK_ADJUSTMENT => 'Stock adjustment',
             self::SAMPLE_ISSUE => 'Sample request',
+            self::PURCHASE_ORDER => 'Purchase order',
             self::LEAVE => 'Leave',
             self::EXIT_ACK => 'Exit acknowledgement',
         };

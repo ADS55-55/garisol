@@ -21,6 +21,7 @@ class Sample extends Model
             'converted_to_order' => 'boolean',
             'sample_given' => 'boolean',
             'sample_given_at' => 'datetime',
+            'dispatched_at' => 'datetime',
         ];
     }
 

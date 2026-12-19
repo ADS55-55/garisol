@@ -43,10 +43,18 @@ class GrnService
         return DB::transaction(function () use ($header, $lines, $enteredBy) {
             $override = $header['hazard_override_note'] ?? null;
 
+            $purchaseOrderId = $header['purchase_order_id'] ?? null;
+            $poRef = $header['po_ref'] ?? null;
+            if ($purchaseOrderId) {
+                $linked = \App\Models\PurchaseOrder::query()->find($purchaseOrderId);
+                $poRef = $linked?->po_number ?? $poRef;
+            }
+
             $grn = Grn::create([
                 'grn_number' => $this->numbers->next('GRN'),
                 'supplier_id' => $header['supplier_id'],
-                'po_ref' => $header['po_ref'] ?? null,
+                'purchase_order_id' => $purchaseOrderId,
+                'po_ref' => $poRef,
                 'supplier_invoice_no' => $header['supplier_invoice_no'],
                 'supplier_invoice_date' => $header['supplier_invoice_date'],
                 'entered_by_id' => $enteredBy->id,
@@ -89,6 +97,7 @@ class GrnService
                 $line = GrnLine::create([
                     'grn_id' => $grn->id,
                     'product_id' => $product->id,
+                    'purchase_order_line_id' => $row['purchase_order_line_id'] ?? null,
                     'batch_no' => $batchNo,
                     'mfg_date' => $row['mfg_date'] ?? null,
                     'expiry_date' => $row['expiry_date'] ?? null,
@@ -156,6 +165,18 @@ class GrnService
                         'quarantine',
                     );
                 }
+            }
+
+            if ($purchaseOrderId) {
+                app(PurchaseOrderService::class)->receive(
+                    (int) $purchaseOrderId,
+                    (int) $header['supplier_id'],
+                    collect($lines)->map(fn (array $row) => [
+                        'purchase_order_line_id' => $row['purchase_order_line_id'] ?? null,
+                        'product_id' => (int) $row['product_id'],
+                        'qty' => (float) $row['qty_accepted'],
+                    ])->all(),
+                );
             }
 
             return $grn->fresh(['lines.product', 'lines.location', 'supplier', 'enteredBy']);

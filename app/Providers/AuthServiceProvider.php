@@ -10,6 +10,8 @@ use App\Models\Customer;
 use App\Models\CustomerPrice;
 use App\Models\Dispatch;
 use App\Models\ExpenseHead;
+use App\Models\HsnCode;
+use App\Models\LedgerAccount;
 use App\Models\Invoice;
 use App\Models\Lead;
 use App\Models\LeadSource;
@@ -58,6 +60,8 @@ class AuthServiceProvider extends ServiceProvider
         StorageLocation::class => MasterPolicy::class,
         PaymentTerm::class => MasterPolicy::class,
         ExpenseHead::class => MasterPolicy::class,
+        HsnCode::class => MasterPolicy::class,
+        LedgerAccount::class => MasterPolicy::class,
         LeadSource::class => MasterPolicy::class,
         NumberSeries::class => MasterPolicy::class,
         UnitOfMeasure::class => MasterPolicy::class,

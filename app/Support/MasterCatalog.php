@@ -4,6 +4,8 @@ namespace App\Support;
 
 use App\Models\ChemicalGroup;
 use App\Models\ExpenseHead;
+use App\Models\HsnCode;
+use App\Models\LedgerAccount;
 use App\Models\Customer;
 use App\Models\CustomerGrade;
 use App\Models\LeadSource;
@@ -36,6 +38,8 @@ class MasterCatalog
             self::card('leadsources', 'Sales & people', 'Lead Sources', 'Where new leads come from.', 'radar', 'sources', 'control.masters.lead-sources-panel'),
             self::card('org', 'Sales & people', 'Departments & Branches', 'Departments, designations and branches.', 'network', 'units', 'control.masters.org-units-panel'),
             self::card('trials', 'Quality', 'Trial Parameters', 'Checks recorded on a sample trial.', 'list-checks', 'parameters', 'control.masters.trial-parameters-panel'),
+            self::card('accounts', 'Accounts', 'Accounts', 'Receivable, payable, purchase, sales, and GST.', 'book-open', 'accounts', 'control.masters.ledger-accounts-panel'),
+            self::card('hsn', 'Accounts', 'HSN codes', 'CGST and SGST for the same state. IGST for other states.', 'percent', 'codes', 'control.masters.hsn-codes-panel'),
         ];
     }
 
@@ -83,6 +87,8 @@ class MasterCatalog
             'leadsources' => LeadSource::query()->count(),
             'org' => OrgUnit::query()->count(),
             'trials' => TrialParameter::query()->count(),
+            'accounts' => LedgerAccount::query()->count(),
+            'hsn' => HsnCode::query()->count(),
             default => 0,
         };
     }

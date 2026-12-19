@@ -5,6 +5,7 @@ namespace App\Livewire\Ops;
 use App\Http\Requests\Ops\StoreGrnRequest;
 use App\Models\Grn;
 use App\Models\Product;
+use App\Models\PurchaseOrder;
 use App\Models\StorageLocation;
 use App\Models\Supplier;
 use App\Services\GrnService;
@@ -72,6 +73,7 @@ class GrnInwardPage extends Component
             'grn_number' => $grns->previewNumber(),
             'supplier_id' => null,
             'po_ref' => '',
+            'purchase_order_id' => request()->filled('po') ? (int) request('po') : null,
             'supplier_invoice_no' => '',
             'supplier_invoice_date' => now()->toDateString(),
             'inspected_by' => auth()->user()->name,
@@ -86,6 +88,15 @@ class GrnInwardPage extends Component
         if (! in_array($this->pane, ['home', 'form', 'log'], true)) {
             $this->pane = 'home';
         }
+        if (request()->filled('po')) {
+            $this->pane = 'form';
+            $this->applyPurchaseOrder((int) request('po'));
+        }
+    }
+
+    public function updatedHeaderPurchaseOrderId($id): void
+    {
+        $this->applyPurchaseOrder($id ? (int) $id : null);
     }
 
     public function resetDraft(): void
@@ -145,6 +156,8 @@ class GrnInwardPage extends Component
             'location_id' => null,
             'pack_qty' => '',
             'pack_count' => '',
+            'purchase_order_line_id' => null,
+            'po_open' => '',
         ];
     }
 
@@ -311,6 +324,7 @@ class GrnInwardPage extends Component
         foreach ($validated['lines'] as $i => &$line) {
             $product = Product::find($line['product_id']);
             $line['packs'] = $ready[$i]['packs'] ?? [];
+            $line['purchase_order_line_id'] = $ready[$i]['purchase_order_line_id'] ?? null;
             $line['mfg_date'] = $line['mfg_date'] ?: null;
             $line['expiry_date'] = $line['expiry_date'] ?: null;
             if (blank($line['batch_no'] ?? null)) {
@@ -329,6 +343,7 @@ class GrnInwardPage extends Component
 
         try {
             $grn = $grns->post(array_merge($validated, [
+                'purchase_order_id' => $this->header['purchase_order_id'] ?: null,
                 'hazard_override_note' => $this->header['hazard_override_note'] ?: null,
                 'msds_verified' => (bool) ($this->header['msds_verified'] ?? false),
                 'inspected_by' => $this->header['inspected_by'] ?? null,
@@ -366,6 +381,9 @@ class GrnInwardPage extends Component
 
     public function postHint(): string
     {
+        if (($this->header['inward_type'] ?? 'third_party') !== 'customer_return' && blank($this->header['purchase_order_id'] ?? null)) {
+            return 'Choose the approved purchase order.';
+        }
         if (blank($this->header['supplier_id'] ?? null)) {
             return 'Choose a supplier.';
         }
@@ -434,6 +452,40 @@ class GrnInwardPage extends Component
     /**
      * @return list<array<string, mixed>>
      */
+    private function applyPurchaseOrder(?int $id): void
+    {
+        if (! $id) {
+            $this->header['purchase_order_id'] = null;
+            $this->header['po_ref'] = '';
+
+            return;
+        }
+
+        $order = PurchaseOrder::query()->with('lines.product')->where('status', 'approved')->find($id);
+        if (! $order) {
+            return;
+        }
+
+        $this->header['purchase_order_id'] = $order->id;
+        $this->header['supplier_id'] = $order->supplier_id;
+        $this->header['po_ref'] = $order->po_number;
+        $open = $order->lines->filter(fn ($line) => $line->remaining() > 0.0001)->values();
+        if ($open->isEmpty()) {
+            return;
+        }
+
+        $this->lines = $open->map(function ($line) {
+            $row = $this->blankLine();
+            $row['product_id'] = $line->product_id;
+            $row['material_query'] = trim(($line->product?->item_code ?? '').' — '.($line->product?->name ?? ''));
+            $row['rate'] = (string) $line->rate;
+            $row['purchase_order_line_id'] = $line->id;
+            $row['po_open'] = rtrim(rtrim(number_format($line->remaining(), 3, '.', ''), '0'), '.');
+
+            return $row;
+        })->all();
+    }
+
     private function preparedLines(): array
     {
         $ready = [];
@@ -638,6 +690,13 @@ class GrnInwardPage extends Component
 
         return view('livewire.ops.grn-inward-page', [
             'suppliers' => Supplier::where('is_active', true)->orderBy('name')->get(),
+            'purchaseOrders' => PurchaseOrder::query()
+                ->with(['supplier', 'lines'])
+                ->where('status', 'approved')
+                ->latest('id')
+                ->get()
+                ->filter(fn (PurchaseOrder $order) => $order->hasRemaining())
+                ->values(),
             'products' => $products,
             'draftProducts' => $draftProducts,
             'categories' => $categories,

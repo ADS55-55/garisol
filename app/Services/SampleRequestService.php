@@ -136,6 +136,23 @@ class SampleRequestService
         });
     }
 
+    public function dispatch(Sample $sample, User $actor): Sample
+    {
+        if ($sample->status !== 'issued') {
+            throw new InvalidArgumentException('Approve the sample before it leaves.');
+        }
+        if ($sample->dispatched_at) {
+            return $sample;
+        }
+
+        $sample->update([
+            'delivery_note_no' => 'DN-'.$sample->sample_no,
+            'dispatched_at' => now(),
+        ]);
+
+        return $sample->fresh();
+    }
+
     private function qtyLabel(float $qty): string
     {
         return rtrim(rtrim(number_format($qty, 3, '.', ''), '0'), '.') ?: '0';

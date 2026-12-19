@@ -111,7 +111,12 @@ class SamplesPage extends Component
     public function mount(): void
     {
         abort_unless(auth()->user()->can('inventory.view'), 403);
-        $this->board = request()->routeIs('inv.samples.issued') ? 'issued' : 'requests';
+        if (request()->routeIs('inv.samples.issued')) {
+            $this->redirect(route('inv.samples', ['status' => request('status', 'approved')]), navigate: true);
+
+            return;
+        }
+        $this->board = 'requests';
         if (session()->has('sample_flash')) {
             $this->flash = (string) session('sample_flash');
         }

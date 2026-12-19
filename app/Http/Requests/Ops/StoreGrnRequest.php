@@ -17,6 +17,7 @@ class StoreGrnRequest extends FormRequest
         return [
             'supplier_id' => ['required', 'exists:suppliers,id'],
             'po_ref' => ['nullable', 'string', 'max:80'],
+            'purchase_order_id' => ['nullable', 'exists:purchase_orders,id'],
             'supplier_invoice_no' => ['required', 'string', 'max:80'],
             'supplier_invoice_date' => ['required', 'date'],
             'inspected_by' => ['nullable', 'string', 'max:120'],
